@@ -16,6 +16,10 @@ Server components render the timetable and detail screens. Local browser state s
 
 The manifest uses the train mark and navy identity. Its launch route, display mode, and install scope follow the original foundation.
 
+## Phase 3
+
+The [provider layer](provider-architecture.md) exposes the canonical demo catalog through asynchronous, typed queries with detached results. The V1 registry admits its own fictional demo instance. PID, IDSOK, and OpenTripPlanner have disabled boundaries.
+
 ## Planned request flow
 
 ```text
