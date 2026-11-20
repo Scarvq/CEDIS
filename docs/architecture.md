@@ -20,6 +20,10 @@ The manifest uses the train mark and navy identity. Its launch route, display mo
 
 The [provider layer](provider-architecture.md) exposes the canonical demo catalog through asynchronous, typed queries with detached results. The V1 registry admits its own fictional demo instance. PID, IDSOK, and OpenTripPlanner have disabled boundaries.
 
+## Phase 4
+
+The [journey search engine](journey-search.md) calculates scheduled fictional connections through the provider registry. It uses canonical transfer rules, bounded timetable traversal, and deterministic Pareto filtering. The existing planner presentation stays separate from the engine.
+
 ## Planned request flow
 
 ```text
