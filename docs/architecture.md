@@ -30,4 +30,4 @@ Frontend → Validated API → Journey Search Engine → Provider Registry → T
 | Provider registry and adapters | Select and query transport data sources on the server. Normalize provider-specific records to canonical transport data.               |
 | Map rendering                  | Display prepared journeys and geometry received from the application. Route calculation stays in the engine.                          |
 
-Introduce each layer when its phase is approved. Phase 2 defines the canonical fictional demonstration network.
+Introduce each layer when its phase is approved. Phase 2 defines the [canonical fictional demonstration network](demo-region.md).
