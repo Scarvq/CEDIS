@@ -1,0 +1,44 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { messages } from "../i18n";
+import { Icon } from "./icon";
+import { themeStorageKey } from "./theme-preference";
+
+const themeChange = "cedis-theme-change";
+
+function subscribe(listener: () => void) {
+  window.addEventListener(themeChange, listener);
+  return () => window.removeEventListener(themeChange, listener);
+}
+
+function isDark() {
+  return document.documentElement.dataset.theme !== "light";
+}
+
+function toggleTheme() {
+  const theme = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  try {
+    localStorage.setItem(themeStorageKey, theme);
+  } catch {
+    // The current page still honors the choice when storage is unavailable.
+  }
+  window.dispatchEvent(new Event(themeChange));
+}
+
+export function ThemeToggle() {
+  const dark = useSyncExternalStore(subscribe, isDark, () => true);
+
+  return (
+    <button
+      className="theme-toggle"
+      type="button"
+      aria-pressed={dark}
+      onClick={toggleTheme}
+    >
+      <Icon name="theme" />
+      <span>{messages.navigation.darkMode}</span>
+    </button>
+  );
+}

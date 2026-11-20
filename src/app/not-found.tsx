@@ -6,7 +6,9 @@ const { notFound } = messages;
 export default function NotFound() {
   return (
     <div className="info-page">
-      <h1>{notFound.title}</h1>
+      <h1 id="hlavni-obsah" tabIndex={-1}>
+        {notFound.title}
+      </h1>
       <p className="page-lead">{notFound.description}</p>
       <Link className="text-link" href="/">
         {notFound.returnToPlanner}

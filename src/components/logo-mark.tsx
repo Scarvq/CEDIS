@@ -1,19 +1,19 @@
-export function LogoMark() {
+export function LogoMark({ className }: { className?: string }) {
   return (
     <svg
       aria-hidden="true"
-      className="logo-mark"
-      viewBox="0 0 40 40"
+      className={className}
+      width="48"
+      height="28"
+      viewBox="0 0 48 28"
       fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      <rect width="40" height="40" rx="10" fill="currentColor" />
-      <path
-        d="M11 27h6.5a2 2 0 0 0 2-2v-9a2 2 0 0 1 2-2H29"
-        stroke="white"
-        strokeWidth="2.25"
-      />
-      <circle cx="11" cy="27" r="3" fill="white" />
-      <circle cx="29" cy="14" r="3" fill="white" />
+      <path d="M3 20V10a5 5 0 0 1 5-5h22c7 0 11 5 15 15H3Z" />
+      <path d="M9 11h5m4 0h5m9-1 5 5M9 24h8m13 0h8" />
     </svg>
   );
 }

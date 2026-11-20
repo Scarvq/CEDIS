@@ -8,6 +8,14 @@ All Czech interface copy comes from `messages/cs.json`. The locale module keeps 
 
 The app manifest declares standalone display and references the original icons. Phase 1 includes no service worker or offline behavior.
 
+## Phase 1.5
+
+The mobile-first reference design uses separate planner, illustrative results, journey detail, saved, and personal screens. The planner fields are disabled. A dedicated link opens the fictional results. A private route fixture supplies the examples and stays independent of future routing and provider code.
+
+Server components render the timetable and detail screens. Local browser state stores the appearance choice. The navy reference theme is the default, and the personal settings panel exposes a light alternative. The global warning remains visible across all screens.
+
+The manifest uses the train mark and navy identity. Its launch route, display mode, and install scope follow the original foundation.
+
 ## Planned request flow
 
 ```text

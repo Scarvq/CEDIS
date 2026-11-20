@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "./globals.css";
 import { AppShell } from "../components/app-shell";
+import { restoreThemeScript } from "../components/theme-preference";
 import { language, messages } from "../i18n";
 
 export const metadata: Metadata = {
@@ -23,12 +24,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f6f7f9",
+  themeColor: "#0a1220",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang={language}>
+    <html lang={language} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: restoreThemeScript }} />
+      </head>
       <body>
         <AppShell>{children}</AppShell>
       </body>

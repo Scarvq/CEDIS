@@ -1,6 +1,6 @@
 # CEDIS
 
-Český dopravní informační systém is a Czech public-transport planner in development. Phase 1 provides the application shell, an unavailable search preview, and an About page.
+Český dopravní informační systém is a Czech public-transport planner in development. The current interface follows the CEDIS reference design with a navy and cyan palette, preview journeys, and a personal demo screen.
 
 ## Local development
 
@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The planner is at `/` and the project information is at `/o-cedis`.
+Open [localhost:3000](http://localhost:3000). The planner is at `/`, fictional results at `/spojeni`, saved examples at `/ulozene`, and the personal preview at `/osobni`. The personal settings panel includes the appearance switch. The wordmark on the planner links to `/o-cedis`.
 
 ## Checks
 
@@ -27,10 +27,11 @@ Run `pnpm start` after a successful build to serve it locally.
 
 ## Project structure
 
-- `src/app` contains the App Router pages, metadata, manifest, and Tailwind design tokens.
-- `src/components` contains the app shell, navigation, demo warning, and planner preview.
+- `src/app` contains the App Router screens, metadata, manifest, and semantic design tokens.
+- `src/app/_planner` contains the presentation fixture, journey markup, and planner styles.
+- `src/components` contains the application shell and reusable controls.
 - `src/i18n` exposes Czech messages, locale configuration, and Prague-local 24-hour time formatting.
 - `messages/cs.json` contains the Czech interface copy.
-- `public/icons` contains the original CEDIS icons used by the manifest.
+- `public/icons` contains the CEDIS train icons used by the manifest.
 - `tests` contains the Vitest and React Testing Library suite.
 - [Architecture](docs/architecture.md) describes the boundaries planned for later phases.

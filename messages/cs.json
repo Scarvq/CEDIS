@@ -2,42 +2,153 @@
   "app": {
     "name": "CEDIS",
     "fullName": "Český dopravní informační systém",
-    "description": "Připravovaný plánovač cest veřejnou dopravou po Česku."
+    "description": "Připravovaný plánovač cest veřejnou dopravou."
   },
   "navigation": {
     "label": "Hlavní navigace",
     "skipLink": "Přeskočit na hlavní obsah",
-    "planner": "Plánovač",
-    "about": "O CEDIS"
+    "planner": "Hledat",
+    "departures": "Odjezdy",
+    "tickets": "Jízdenky",
+    "saved": "Uložené",
+    "personal": "Osobní",
+    "about": "O CEDIS",
+    "back": "Zpět",
+    "darkMode": "Tmavý režim",
+    "unavailable": "V ukázce není dostupné",
+    "countries": ["CZ", "DE", "AT", "PL", "SK"],
+    "countryLabel": "Země v návrhu CEDIS"
   },
   "warning": "Fiktivní demonstrační data. Nejde o skutečný odjezd ani o provozovanou dopravu.",
+  "warningLabel": "Upozornění k demonstračním datům",
   "planner": {
-    "title": "Plánovač spojení",
-    "intro": "Připravujeme plánovač cest veřejnou dopravou po Česku.",
+    "title": "Kam pojedeme?",
     "previewTitle": "Náhled vyhledávání",
-    "previewDescription": "Zadávání zastávek a vyhledávání spojení zatím není dostupné.",
-    "origin": {
-      "label": "Odkud",
-      "placeholder": "Výchozí zastávka"
+    "previewDescription": "Vyhledávání v ukázce není dostupné.",
+    "origin": "Odkud",
+    "destination": "Kam",
+    "swap": "Prohodit zastávky",
+    "departureDate": "Datum odjezdu",
+    "departureTime": "Odjezd",
+    "modes": "Dopravní prostředky",
+    "search": "Hledat spojení",
+    "showcase": "Prohlédnout ukázková spojení",
+    "saved": "Uložené",
+    "all": "Vše",
+    "recent": "Nedávné",
+    "home": "Domů",
+    "work": "Práce"
+  },
+  "transport": {
+    "train": "Vlak",
+    "bus": "Autobus",
+    "tram": "Tramvaj",
+    "trolley": "Trolejbus"
+  },
+  "showcase": {
+    "title": "Ukázková spojení",
+    "description": "Fiktivní ukázky spojení · podle odjezdu",
+    "previousDate": "Předchozí den",
+    "nextDate": "Následující den",
+    "detail": "Detail spojení",
+    "timeline": "Průběh cesty",
+    "duration": "Doba",
+    "transfers": "Přestupy",
+    "distance": "Vzdálenost",
+    "price": "Ukázková cena",
+    "priceFrom": "od {price}",
+    "onTime": "Včas",
+    "delay": "+{count} min",
+    "direct": "Přímo",
+    "transferCount": {
+      "one": "{count} přestup",
+      "few": "{count} přestupy",
+      "other": "{count} přestupů"
     },
-    "destination": {
-      "label": "Kam",
-      "placeholder": "Cílová zastávka"
+    "transferAt": "Přestup · {duration}",
+    "platform": "nást. {number}",
+    "occupancy": "Obsazenost",
+    "occupancyLevels": ["Nízká", "Střední", "Vysoká"],
+    "save": "Uložit spojení",
+    "share": "Sdílet",
+    "notify": "Upozornit",
+    "detailNote": "Ukázka průběhu cesty, cen a obsazenosti.",
+    "stops": {
+      "origin": "Boroluh hl. n.",
+      "destination": "Jasanov centrum",
+      "meadow": "Vrbenské louky",
+      "exchange": "Brána u Jasanů",
+      "estate": "U Rozhledny",
+      "dam": "Větrná hráz",
+      "depot": "Jasanov, vozovna",
+      "lakes": "Stříbrné jezero"
     },
-    "search": "Vyhledat spojení",
-    "resultsTitle": "Výsledky spojení",
-    "resultsDescription": "Výsledky a podrobnosti spojení se zobrazí po zpřístupnění vyhledávání."
+    "operators": {
+      "rail": "Borolužská dráha",
+      "city": "Doprava Jasanov",
+      "regional": "Vrbenská doprava"
+    },
+    "amenities": {
+      "wifi": "Wi-Fi",
+      "bikes": "Kola",
+      "accessible": "Bezbariérové",
+      "bistro": "Bistro",
+      "ac": "Klimatizace",
+      "reservation": "Rezervace"
+    }
+  },
+  "personal": {
+    "title": "Osobní",
+    "preview": "Ukázka profilu",
+    "name": "Vaše jméno",
+    "email": "vas@email.example",
+    "edit": "Upravit",
+    "journeys": "Cest",
+    "distance": "Najeto",
+    "countries": "Zemí",
+    "history": {
+      "title": "Historie cest",
+      "description": "Vyhledaná a odjetá spojení"
+    },
+    "payments": {
+      "title": "Historie plateb",
+      "description": "Jízdenky, platby a doklady"
+    },
+    "methods": {
+      "title": "Platební metody",
+      "description": "Karta a mobilní platby"
+    },
+    "stations": {
+      "title": "Oblíbené stanice",
+      "description": "Domácí a časté stanice"
+    },
+    "alerts": {
+      "title": "Upozornění",
+      "description": "Zpoždění a změny spojů"
+    },
+    "settings": {
+      "title": "Nastavení",
+      "description": "Jazyk, země, vzhled"
+    },
+    "language": "Jazyk rozhraní",
+    "czech": "Čeština"
   },
   "about": {
     "title": "O CEDIS",
-    "intro": "Český dopravní informační systém připravujeme jako společný plánovač pro vlaky, autobusy a městskou dopravu.",
-    "statusTitle": "Aktuální stav",
-    "statusDescription": "Tato verze ukazuje podobu plánovače. Po zprovoznění ukázkového vyhledávání budou všechna spojení založena na fiktivních datech."
+    "intro": "Český dopravní informační systém je připravovaný plánovač cest veřejnou dopravou.",
+    "statusTitle": "Vizuální identita",
+    "statusDescription": "Značka spojuje siluetu vlaku s azurovou, tmavě modrou a ledově bílou.",
+    "identityLabel": "Logo a barvy CEDIS",
+    "dark": "Tmavé",
+    "inverse": "Inverzní",
+    "light": "Světlé",
+    "cyan": "Cyan",
+    "navy": "Navy",
+    "ice": "Ice"
   },
   "notFound": {
     "title": "Stránka nenalezena",
     "description": "Požadovanou stránku se nepodařilo najít.",
     "returnToPlanner": "Přejít na plánovač"
-  },
-  "warningLabel": "Upozornění k demonstračním datům"
+  }
 }

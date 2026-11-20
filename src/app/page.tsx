@@ -1,47 +1,53 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { LogoMark } from "../components/logo-mark";
 import { PlannerPreview } from "../components/planner-preview";
 import { messages } from "../i18n";
+import { RecentRoutes, SavedCards } from "./_planner/saved-preview";
 
-const { planner } = messages;
-
-export const metadata: Metadata = { title: planner.title };
+const { app, navigation, planner } = messages;
+export const metadata: Metadata = { title: planner.title + " | " + app.name };
 
 export default function PlannerPage() {
   return (
-    <>
-      <div className="planner-intro">
+    <div className="home">
+      <header className="brand-bar">
+        <Link className="wordmark" href="/o-cedis" title={navigation.about}>
+          <LogoMark />
+          {app.name}
+        </Link>
+        <span className="country-badge" aria-label={navigation.countryLabel}>
+          {navigation.countries.map((country, index) => (
+            <span key={country}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <b>{country}</b>
+            </span>
+          ))}
+        </span>
+      </header>
+      <div className="home-grid">
         <div>
-          <h1>{planner.title}</h1>
-          <p className="page-lead">{planner.intro}</p>
+          <h1 id="hlavni-obsah" tabIndex={-1}>
+            {planner.title}
+          </h1>
+          <PlannerPreview />
         </div>
-        <svg
-          aria-hidden="true"
-          className="route-mark"
-          viewBox="0 0 270 110"
-          fill="none"
-        >
-          <path
-            d="M8 78h88a18 18 0 0 0 18-18V50a18 18 0 0 1 18-18h130"
-            className="route-mark__branch"
-          />
-          <path
-            d="M42 78h70a18 18 0 0 0 18-18v-2a18 18 0 0 1 18-18h75"
-            className="route-mark__line"
-          />
-          <circle cx="42" cy="78" r="7" className="route-mark__stop" />
-          <circle cx="130" cy="58" r="5" className="route-mark__stop" />
-          <circle cx="223" cy="40" r="7" className="route-mark__stop" />
-        </svg>
+        <aside className="home-library">
+          <section aria-labelledby="saved-title">
+            <div className="section-heading">
+              <h2 id="saved-title">{planner.saved}</h2>
+              <Link href="/ulozene">{planner.all}</Link>
+            </div>
+            <SavedCards />
+          </section>
+          <section aria-labelledby="recent-title">
+            <h2 className="section-heading" id="recent-title">
+              {planner.recent}
+            </h2>
+            <RecentRoutes />
+          </section>
+        </aside>
       </div>
-
-      <PlannerPreview />
-
-      <section className="results-space" aria-labelledby="results-title">
-        <h2 id="results-title">{planner.resultsTitle}</h2>
-        <div className="results-empty">
-          <p>{planner.resultsDescription}</p>
-        </div>
-      </section>
-    </>
+    </div>
   );
 }
