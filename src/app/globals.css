@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./_planner/planner.css";
+@import "./_planner/operational.css";
 
 @theme static {
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
@@ -240,7 +241,30 @@ fieldset:disabled .primary-button--disabled {
     font-size: 0.875rem;
   }
   .dock {
-    min-height: 4.65rem;
+    position: static;
+    display: flex;
+    justify-content: flex-start;
+    gap: 0.35rem;
+    width: min(100% - 2 * var(--page-gutter), 86rem);
+    min-height: 3.5rem;
+    margin-block-start: 0.625rem;
+    padding: 0.25rem;
+    border-radius: 1.05rem;
+  }
+  .dock a,
+  .dock button {
+    flex-direction: row;
+    gap: 0.45rem;
+    padding-inline: 0.75rem;
+    border-radius: 0.8rem;
+    font-size: 0.875rem;
+  }
+  .dock svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+  .app-frame:has(.dock) .page-content {
+    padding-block-end: 2.5rem;
   }
 }
 

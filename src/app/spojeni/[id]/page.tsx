@@ -22,7 +22,11 @@ export default async function DetailPage({
 
   return (
     <div className="detail-screen">
-      <ScreenHeader backTo="/spojeni" title={messages.showcase.detail} />
+      <ScreenHeader
+        backTo="/spojeni"
+        title={messages.showcase.detail}
+        subtitle={messages.operational.gallery}
+      />
       <JourneyDetail journey={journey} />
     </div>
   );

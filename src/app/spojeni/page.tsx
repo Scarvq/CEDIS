@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PlannerPreview } from "../../components/planner-preview";
 import { Icon } from "../../components/icon";
 import { ScreenHeader } from "../../components/screen-header";
 import { messages } from "../../i18n";
@@ -42,7 +43,12 @@ export default function ResultsPage() {
           {formatLocalTime(previewDeparture)}
         </button>
       </fieldset>
+      <p className="live-gallery-note">{messages.operational.galleryNotice}</p>
       <JourneyShowcase />
+      <details className="live-options live-gallery-preview">
+        <summary>{messages.operational.galleryForm}</summary>
+        <PlannerPreview />
+      </details>
     </div>
   );
 }

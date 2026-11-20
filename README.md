@@ -1,6 +1,6 @@
 # CEDIS
 
-Český dopravní informační systém is a Czech public-transport planner in development. The current interface follows the CEDIS reference design with a navy and cyan palette, preview journeys, and a personal demo screen.
+Český dopravní informační systém is a Czech public-transport planner in development. The current interface follows the CEDIS reference design with a navy and cyan palette. The home planner calculates journeys from the canonical fictional CEDIS timetable.
 
 ## Local development
 
@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The planner is at `/`, fictional results at `/spojeni`, saved examples at `/ulozene`, and the personal preview at `/osobni`. The personal settings panel includes the appearance switch. The wordmark on the planner links to `/o-cedis`.
+Open [localhost:3000](http://localhost:3000). The planner is at `/`, the illustrative gallery at `/spojeni`, saved examples at `/ulozene`, and the personal preview at `/osobni`. The personal settings panel includes the appearance switch. The wordmark on the planner links to `/o-cedis`.
 
 ## Checks
 
@@ -34,4 +34,5 @@ Run `pnpm start` after a successful build to serve it locally.
 - `messages/cs.json` contains the Czech interface copy.
 - `public/icons` contains the CEDIS train icons used by the manifest.
 - `tests` contains the Vitest and React Testing Library suite.
-- [Architecture](docs/architecture.md) describes the boundaries planned for later phases.
+- [Functional journey planner](docs/functional-planner.md) describes the experience and its JSON API.
+- [Architecture](docs/architecture.md) describes the application boundaries.

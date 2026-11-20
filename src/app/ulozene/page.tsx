@@ -11,6 +11,7 @@ export default function SavedPage() {
       <h1 id="hlavni-obsah" tabIndex={-1}>
         {navigation.saved}
       </h1>
+      <p className="live-gallery-note">{messages.operational.savedNotice}</p>
       <SavedCards />
       <section aria-labelledby="recent-title">
         <h2 className="section-heading" id="recent-title">

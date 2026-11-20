@@ -6,6 +6,7 @@ import PlannerPage from "../src/app/page";
 import DetailPage from "../src/app/spojeni/[id]/page";
 import ResultsPage from "../src/app/spojeni/page";
 import SavedPage from "../src/app/ulozene/page";
+import { PlannerPreview } from "../src/components/planner-preview";
 import { AppShell } from "../src/components/app-shell";
 import { themeStorageKey } from "../src/components/theme-preference";
 import { messages } from "../src/i18n";
@@ -87,7 +88,7 @@ describe("CEDIS shell", () => {
 
 describe("planner preview", () => {
   it("disables the search controls and links separately to the fictional examples", () => {
-    render(<PlannerPage />);
+    render(<PlannerPreview />);
     const preview = within(
       screen.getByRole("region", { name: "Náhled vyhledávání" }),
     );

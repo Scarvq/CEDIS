@@ -24,13 +24,17 @@ The [provider layer](provider-architecture.md) exposes the canonical demo catalo
 
 The [journey search engine](journey-search.md) calculates scheduled fictional connections through the provider registry. It uses canonical transfer rules, bounded timetable traversal, and deterministic Pareto filtering. The existing planner presentation stays separate from the engine.
 
-## Planned request flow
+## Phase 5
+
+The [functional planner](functional-planner.md) loads canonical stops and sends validated requests to the server-only search API. The home page renders returned itineraries, while the original showcase routes preserve the illustrative design examples.
+
+## Request flow
 
 ```text
 Frontend → Validated API → Journey Search Engine → Provider Registry → Transport Provider
 ```
 
-| Boundary                       | Planned responsibility                                                                                                                |
+| Boundary                       | Responsibility                                                                                                                        |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Experience and UI              | Collect search criteria and display returned journeys, detail views, and errors.                                                      |
 | Validated API                  | Validate and normalize external inputs, call the engine, and serialize a stable response.                                             |
