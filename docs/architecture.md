@@ -28,6 +28,10 @@ The [journey search engine](journey-search.md) calculates scheduled fictional co
 
 The [functional planner](functional-planner.md) loads canonical stops and sends validated requests to the server-only search API. The home page renders returned itineraries, while the original showcase routes preserve the illustrative design examples.
 
+## Phase 6
+
+The [transport maps](interactive-maps.md) fetch a provider-derived GeoJSON network on demand. The client joins existing timed itinerary calls to those stops and draws schematic lines in a lazy, tile-free MapLibre view.
+
 ## Request flow
 
 ```text

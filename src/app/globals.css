@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./_planner/planner.css";
 @import "./_planner/operational.css";
+@import "./_planner/maps.css";
 
 @theme static {
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;

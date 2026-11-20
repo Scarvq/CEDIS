@@ -31,10 +31,11 @@ import {
   OperationalTimeline,
 } from "./operational-journey";
 import { type StopSelection, StopCombobox } from "./stop-combobox";
+import { TransportMap } from "./transport-map";
 
 const copy = messages.operational;
 type FieldErrors = Partial<Record<SearchField, string>>;
-type View = "form" | "results" | "detail";
+type View = "form" | "results" | "detail" | "map";
 type Outcome =
   | { kind: "idle" }
   | { kind: "loading"; query: JourneySearchRequest }
@@ -69,6 +70,7 @@ export function JourneyPlanner() {
   const [view, setView] = useState<View>("form");
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
   const [selected, setSelected] = useState<JourneyConnection>();
+  const [mapReady, setMapReady] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ id: string }>();
   const searchRequest = useRef<AbortController | null>(null);
 
@@ -574,8 +576,19 @@ export function JourneyPlanner() {
                         selected={connection.id === selected?.id}
                         onSelect={() => {
                           setSelected(connection);
-                          setView("detail");
-                          setFocusTarget({ id: "planner-detail-heading" });
+                          const next = view === "map" ? "map" : "detail";
+                          if (
+                            next === "detail" &&
+                            selected?.id !== connection.id
+                          )
+                            setMapReady(false);
+                          setView(next);
+                          setFocusTarget({
+                            id:
+                              next === "map"
+                                ? "planner-map-heading"
+                                : "planner-detail-heading",
+                          });
                         }}
                       />
                     </li>
@@ -596,26 +609,76 @@ export function JourneyPlanner() {
 
       {selected && (
         <section
-          className="surface live-detail"
-          aria-labelledby="planner-detail-heading"
+          className={
+            view === "map"
+              ? "surface live-detail live-detail--map"
+              : "surface live-detail"
+          }
+          aria-labelledby={
+            view === "map" ? "planner-map-heading" : "planner-detail-heading"
+          }
         >
-          <button
-            type="button"
-            className="live-link live-detail__back"
-            aria-label={copy.backResults}
-            onClick={() => {
-              setSelected(undefined);
-              setView("results");
-              setFocusTarget({ id: "planner-results-heading" });
-            }}
-          >
-            <Icon name="left" />
-            <span>{copy.backResults}</span>
-          </button>
-          <h2 id="planner-detail-heading" tabIndex={-1}>
-            {copy.detail}
-          </h2>
-          <OperationalTimeline connection={selected} name={stopName} />
+          {view === "map" ? (
+            <>
+              <button
+                type="button"
+                className="live-link live-detail__back"
+                onClick={() => {
+                  setView("detail");
+                  setFocusTarget({ id: "planner-detail-heading" });
+                }}
+              >
+                <Icon name="left" />
+                {messages.maps.backDetail}
+              </button>
+              <h2 id="planner-map-heading" tabIndex={-1}>
+                {messages.maps.journey}
+              </h2>
+              <p className="live-map-endpoints">
+                {stopName(selected.fromStopId)} → {stopName(selected.toStopId)}
+              </p>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="live-link live-detail__back"
+                aria-label={copy.backResults}
+                onClick={() => {
+                  setSelected(undefined);
+                  setView("results");
+                  setFocusTarget({ id: "planner-results-heading" });
+                }}
+              >
+                <Icon name="left" />
+                <span>{copy.backResults}</span>
+              </button>
+              <h2 id="planner-detail-heading" tabIndex={-1}>
+                {copy.detail}
+              </h2>
+              <button
+                type="button"
+                className="map-action live-map-open"
+                onClick={() => {
+                  setView("map");
+                  setFocusTarget({ id: "planner-map-heading" });
+                }}
+              >
+                <Icon name="map" />
+                {messages.maps.open}
+              </button>
+              <OperationalTimeline connection={selected} name={stopName} />
+            </>
+          )}
+          {(view === "map" || mapReady) && (
+            <div hidden={view !== "map"}>
+              <TransportMap
+                connection={selected}
+                name={stopName}
+                onReady={setMapReady}
+              />
+            </div>
+          )}
         </section>
       )}
     </div>

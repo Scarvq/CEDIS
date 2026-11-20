@@ -16,7 +16,12 @@ const tabs = [
 
 export function SiteNavigation() {
   const pathname = usePathname();
-  if (pathname !== "/" && pathname !== "/ulozene" && pathname !== "/osobni")
+  if (
+    pathname !== "/" &&
+    pathname !== "/ulozene" &&
+    pathname !== "/osobni" &&
+    pathname !== "/mapa"
+  )
     return null;
 
   return (

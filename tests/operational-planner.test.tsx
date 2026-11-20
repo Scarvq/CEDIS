@@ -14,6 +14,7 @@ import type {
   JourneySearchSuccess,
   StopCatalog,
 } from "../src/journeys/contract";
+import { featureCollection, type MapNetwork } from "../src/maps/contract";
 import { pragueDeparture } from "../src/journeys/time";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
@@ -410,5 +411,289 @@ describe("operational planner", () => {
     expect(submit()).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: copy.retry }));
     await waitFor(() => expect(submit()).toBeEnabled());
+  });
+});
+
+const sdk = vi.hoisted(() => ({
+  create: vi.fn(),
+  remove: vi.fn(),
+  draw: vi.fn(),
+  paint: vi.fn(),
+  zoom: vi.fn(),
+  fit: vi.fn(),
+}));
+
+vi.mock("maplibre-gl", () => ({
+  Map: class {
+    element: HTMLDivElement;
+    canvas = document.createElement("canvas");
+
+    constructor(options: { container: HTMLDivElement }) {
+      sdk.create();
+      this.element = options.container;
+      this.element.append(this.canvas);
+    }
+
+    on() {}
+    off() {}
+    once(_event: string, listener: () => void) {
+      queueMicrotask(listener);
+    }
+    remove() {
+      sdk.remove();
+      this.canvas.remove();
+    }
+    resize() {}
+    getCanvas() {
+      return this.canvas;
+    }
+    getContainer() {
+      return this.element;
+    }
+    getSource() {
+      return { setData: sdk.draw };
+    }
+    setPaintProperty = sdk.paint;
+    zoomTo = sdk.zoom;
+    getZoom() {
+      return 9;
+    }
+    fitBounds = sdk.fit;
+    touchZoomRotate = { disableRotation() {} };
+  },
+  Marker: class {
+    element: HTMLButtonElement;
+    constructor(options: { element: HTMLButtonElement }) {
+      this.element = options.element;
+    }
+    setLngLat() {
+      return this;
+    }
+    addTo(renderer: { getContainer(): HTMLElement }) {
+      renderer.getContainer().append(this.element);
+      return this;
+    }
+    remove() {
+      this.element.remove();
+    }
+  },
+  LngLatBounds: class {
+    extend() {}
+  },
+}));
+
+const mapCopy = messages.maps;
+const mappedStops: [number, number][] = [
+  [15.08, 49.562],
+  [15.14, 49.556],
+  [15.2, 49.55],
+  [15.195, 49.554],
+  [15.185, 49.565],
+];
+const networkFixture: MapNetwork = {
+  ok: true,
+  fictional: true,
+  schematic: true,
+  source,
+  stops: featureCollection(
+    stops.stops.map(({ id, name }, index) => ({
+      type: "Feature",
+      id,
+      geometry: { type: "Point", coordinates: mappedStops[index] },
+      properties: {
+        name,
+        modes: id === "stop:NBN" ? ["rail", "tram"] : ["rail"],
+        fictional: true,
+        sourceId: source.sourceId,
+      },
+    })),
+  ),
+  routes: featureCollection([]),
+  omittedStops: 0,
+  omittedRoutes: 0,
+};
+
+async function openMappedJourney() {
+  await renderPlanner();
+  fillValidQuery();
+  fireEvent.click(submit());
+  const card = await screen.findByRole("button", {
+    name: /08:00.*Detail spojení/,
+  });
+  fireEvent.click(card);
+  fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
+}
+
+function stubMapCatalog(response?: MapNetwork) {
+  fetchMock.mockImplementation(async (url) => {
+    if (url === "/api/maps/network") {
+      if (!response) throw new TypeError("Offline");
+      return Response.json(response);
+    }
+    return Response.json(url === "/api/journeys/stops" ? stops : success);
+  });
+}
+
+describe("journey map interaction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  afterEach(() => {
+    delete document.documentElement.dataset.theme;
+  });
+
+  it("preserves the journey and warning on mobile while rendering the map only on demand", async () => {
+    stubMapCatalog(networkFixture);
+    await renderPlanner();
+    fillValidQuery();
+    fireEvent.click(submit());
+    fireEvent.click(
+      await screen.findByRole("button", { name: /08:00.*Detail spojení/ }),
+    );
+    expect(
+      fetchMock.mock.calls.some(([url]) => url === "/api/maps/network"),
+    ).toBe(false);
+    expect(sdk.create).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
+    expect(workspace()).toHaveAttribute("data-view", "map");
+    expect(
+      screen.getByRole("heading", { name: mapCopy.journey }),
+    ).toHaveFocus();
+    expect(screen.getByText(mapCopy.schematic, { exact: true })).toBeVisible();
+    expect(screen.getByText(messages.warning)).toBeVisible();
+
+    const transfer = await screen.findByRole("button", {
+      name: "Nový Brod, nádraží · Přestup",
+    });
+    expect(transfer).toHaveAttribute("data-role", "transfer");
+    fireEvent.click(transfer);
+    expect(transfer).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("heading", { name: "Nový Brod, nádraží" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Čekání na přestup/)).toHaveTextContent("8 min");
+    expect(sdk.create).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.zoomIn }));
+    expect(sdk.zoom).toHaveBeenCalledWith(10, { duration: 0 });
+
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
+    expect(workspace()).toHaveAttribute("data-view", "detail");
+    expect(screen.getByRole("heading", { name: copy.detail })).toHaveFocus();
+    expect(
+      screen.getByRole("list", { name: messages.showcase.timeline }),
+    ).toHaveTextContent("Hrádek zastávka");
+    expect(
+      screen.queryByRole("button", { name: mapCopy.fit }),
+    ).not.toBeInTheDocument();
+    expect(sdk.remove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
+    expect(screen.getByRole("button", { name: mapCopy.fit })).toBeVisible();
+    expect(sdk.create).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
+    fireEvent.click(screen.getByRole("button", { name: copy.backResults }));
+    expect(sdk.remove).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates the selected journey geometry and theme within the same desktop renderer", async () => {
+    const other = {
+      ...success.connections[0],
+      id: "journey:second" as const,
+      departure: 490,
+      arrival: 537,
+      legs: success.connections[0].legs.slice(0, 1),
+      transfers: [],
+      transferCount: 0,
+    };
+    fetchMock.mockImplementation(async (url) =>
+      Response.json(
+        url === "/api/maps/network"
+          ? networkFixture
+          : url === "/api/journeys/stops"
+            ? stops
+            : { ...success, connections: [...success.connections, other] },
+      ),
+    );
+    await openMappedJourney();
+    await screen.findByRole("button", { name: mapCopy.fit });
+    expect(sdk.draw.mock.lastCall?.[0].features).toHaveLength(2);
+    fireEvent.click(
+      screen.getByRole("button", { name: /08:10.*Detail spojení/ }),
+    );
+    await waitFor(() =>
+      expect(sdk.draw.mock.lastCall?.[0].features).toHaveLength(1),
+    );
+    expect(workspace()).toHaveAttribute("data-view", "map");
+    expect(sdk.create).toHaveBeenCalledTimes(1);
+    document.documentElement.dataset.theme = "light";
+    await waitFor(() =>
+      expect(sdk.paint).toHaveBeenCalledWith(
+        "paper",
+        "background-color",
+        "#eaf1fa",
+      ),
+    );
+    expect(sdk.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("provides the timed stop list and the full itinerary with the map-data request offline", async () => {
+    stubMapCatalog();
+    await openMappedJourney();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      mapCopy.dataUnavailable,
+    );
+    fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
+    expect(
+      screen.getByRole("button", { name: "Hrádek zastávka" }),
+    ).toBeVisible();
+    expect(screen.getByText("Příjezd 08:09")).toBeVisible();
+    expect(screen.getAllByText(mapCopy.transfer).length).toBeGreaterThan(1);
+    expect(screen.getByRole("button", { name: copy.retry })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
+    expect(
+      screen.getByRole("list", { name: messages.showcase.timeline }),
+    ).toBeVisible();
+  });
+
+  it("keeps the text alternative when the map renderer cannot start", async () => {
+    stubMapCatalog(networkFixture);
+    sdk.create.mockImplementationOnce(() => {
+      throw new Error("WebGL unavailable");
+    });
+    await openMappedJourney();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      mapCopy.unavailable,
+    );
+    fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
+    expect(screen.getByText("Odjezd 08:10")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: mapCopy.backDetail }),
+    ).toBeEnabled();
+  });
+
+  it("explains partial geometry while preserving timed calls for unmapped points", async () => {
+    stubMapCatalog({
+      ...networkFixture,
+      omittedStops: 1,
+      omittedRoutes: 1,
+      stops: featureCollection(
+        networkFixture.stops.features.filter(({ id }) => id !== "stop:HRZ"),
+      ),
+    });
+    await openMappedJourney();
+    expect(await screen.findByText(mapCopy.missing)).toBeVisible();
+    fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
+    expect(
+      screen.getByRole("button", { name: "Hrádek zastávka" }),
+    ).toBeVisible();
+    expect(screen.getByText("Odjezd 08:10")).toBeVisible();
   });
 });

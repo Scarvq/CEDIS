@@ -60,6 +60,8 @@ const paths = {
       <path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none" />
     </>
   ),
+  map: <path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2V5Zm6-2v16m6-14v16" />,
+  fit: <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M12 10v4m-2-2h4" />,
   warning: (
     <>
       <path d="M10.4 4.5a1.85 1.85 0 0 1 3.2 0l7.3 12.7a1.85 1.85 0 0 1-1.6 2.8H4.7a1.85 1.85 0 0 1-1.6-2.8z" />

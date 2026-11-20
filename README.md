@@ -35,4 +35,5 @@ Run `pnpm start` after a successful build to serve it locally.
 - `public/icons` contains the CEDIS train icons used by the manifest.
 - `tests` contains the Vitest and React Testing Library suite.
 - [Functional journey planner](docs/functional-planner.md) describes the experience and its JSON API.
+- [Interactive transport maps](docs/interactive-maps.md) describes the map views, data and rendering.
 - [Architecture](docs/architecture.md) describes the application boundaries.

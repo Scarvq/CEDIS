@@ -1,0 +1,281 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { messages } from "../i18n";
+import { plannerModes } from "../journeys/contract";
+import { formatServiceMinute } from "../journeys/time";
+import type { MapNetwork, MapResponse } from "../maps/contract";
+import { journeyLines, journeyRoles, legCalls } from "../maps/journey";
+import type { JourneyConnection } from "../search/types";
+import type { StopId } from "../transport/model";
+import { MapCanvas } from "./map-canvas";
+import { ModeIcon, modeColor } from "./operational-journey";
+
+const copy = messages.maps;
+const timetable = messages.operational;
+
+interface TransportMapProps {
+  readonly connection?: JourneyConnection;
+  readonly name?: (stopId: StopId) => string;
+  readonly onReady?: (ready: true) => void;
+}
+
+export function TransportMap({ connection, name, onReady }: TransportMapProps) {
+  const [network, setNetwork] = useState<MapNetwork>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [selection, setSelection] = useState<{
+    scope: string;
+    stopId: StopId;
+  }>();
+  const drawing = useMemo(
+    () => ({
+      id: connection?.id,
+      lines: journeyLines(network?.stops.features ?? [], connection),
+      roles: journeyRoles(connection),
+    }),
+    [connection, network],
+  );
+  const scope = connection?.id ?? "network";
+  const selected = selection?.scope === scope ? selection.stopId : undefined;
+  const stop = network?.stops.features.find((item) => item.id === selected);
+  const role = selected ? drawing.roles.get(selected) : undefined;
+  const nameOf = (id: StopId) =>
+    network?.stops.features.find((item) => item.id === id)?.properties.name ??
+    name?.(id) ??
+    id;
+
+  useEffect(() => {
+    if (network) return;
+    const controller = new AbortController();
+    fetch("/api/maps/network", { signal: controller.signal })
+      .then(async (response) => {
+        const body = (await response.json()) as MapResponse;
+        if (
+          !response.ok ||
+          !body.ok ||
+          !body.fictional ||
+          !body.schematic ||
+          body.stops?.type !== "FeatureCollection" ||
+          !Array.isArray(body.stops.features) ||
+          body.routes?.type !== "FeatureCollection" ||
+          !Array.isArray(body.routes.features)
+        )
+          throw new Error();
+        if (!controller.signal.aborted) {
+          setNetwork(body);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [attempt, network]);
+
+  const selectionTrigger = useRef<HTMLElement | null>(null);
+
+  function chooseStop(stopId: StopId) {
+    selectionTrigger.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setSelection({ scope, stopId });
+  }
+
+  function stopButton(stopId: StopId) {
+    return (
+      <button
+        type="button"
+        className="map-stop-link"
+        aria-pressed={selected === stopId}
+        onClick={() => chooseStop(stopId)}
+      >
+        {nameOf(stopId)}
+      </button>
+    );
+  }
+
+  const incomplete =
+    network &&
+    (network.omittedStops > 0 ||
+      network.omittedRoutes > 0 ||
+      (connection && drawing.lines.features.length < connection.legs.length));
+  const noGeometry = network?.stops.features.length === 0;
+
+  return (
+    <div className="transport-map">
+      <p className="transport-map__notice">{copy.schematic}</p>
+      <div className="cedis-map-stage">
+        {network && !noGeometry ? (
+          <MapCanvas
+            network={network}
+            drawing={drawing}
+            selected={selected}
+            onSelect={chooseStop}
+            onReady={onReady}
+          />
+        ) : (
+          <div
+            className="cedis-map-frame cedis-map-state"
+            data-map-status={failed || noGeometry ? "failure" : "loading"}
+          >
+            {failed || noGeometry ? (
+              <>
+                <p role="alert">
+                  {failed ? copy.dataUnavailable : copy.noData}
+                </p>
+                {failed && (
+                  <button
+                    type="button"
+                    className="map-action"
+                    onClick={() => {
+                      setFailed(false);
+                      setAttempt((value) => value + 1);
+                    }}
+                  >
+                    {timetable.retry}
+                  </button>
+                )}
+              </>
+            ) : (
+              <p role="status">{copy.loading}</p>
+            )}
+          </div>
+        )}
+        <div
+          className="cedis-map-selection"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {selected && (
+            <div
+              className="surface cedis-stop-info"
+              role="region"
+              aria-label={copy.stopInfo}
+            >
+              <button
+                type="button"
+                className="cedis-stop-info__close"
+                aria-label={copy.closeStop}
+                onClick={() => {
+                  setSelection(undefined);
+                  selectionTrigger.current?.focus({ preventScroll: true });
+                }}
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+              <div className="cedis-stop-info__title">
+                <h3>{nameOf(selected)}</h3>
+                {role && <span data-role={role}>{copy[role]}</span>}
+              </div>
+              {stop && (
+                <ul role="list" aria-label={copy.networkModes}>
+                  {stop.properties.modes.map((mode) => (
+                    <li key={mode} data-mode={modeColor(mode)}>
+                      <ModeIcon mode={mode} />
+                      {timetable[mode]}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {connection?.transfers
+                .filter((change) => change.stopId === selected)
+                .map((change) => (
+                  <p key={change.toTripId}>
+                    {timetable.wait}{" "}
+                    <strong>
+                      {change.waitMinutes} {timetable.minutes}
+                    </strong>
+                    {" · "}
+                    {timetable.minimum}{" "}
+                    <strong>
+                      {change.minimumMinutes} {timetable.minutes}
+                    </strong>
+                  </p>
+                ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {incomplete ? (
+        <p className="transport-map__notice" role="status">
+          {copy.missing}
+        </p>
+      ) : null}
+      <ul className="cedis-map-legend" role="list" aria-label={copy.legend}>
+        {plannerModes.map((mode) => (
+          <li key={mode} data-mode={modeColor(mode)}>
+            <span aria-hidden="true" />
+            {timetable[mode]}
+          </li>
+        ))}
+        {connection && connection.transfers.length > 0 && (
+          <li className="cedis-map-legend__transfer">
+            <span aria-hidden="true" />
+            {copy.transfer}
+          </li>
+        )}
+      </ul>
+
+      <details className="cedis-map-stop-list">
+        <summary>{connection ? copy.journeyStops : copy.stops}</summary>
+        {connection ? (
+          <ol className="cedis-map-calls">
+            {connection.legs.map((leg) => (
+              <li key={leg.tripId}>
+                <h3
+                  className="cedis-map-call-line"
+                  data-mode={modeColor(leg.mode)}
+                >
+                  <ModeIcon mode={leg.mode} />
+                  {timetable[leg.mode]} · {leg.lineCode}
+                </h3>
+                <ol>
+                  {legCalls(leg).map(({ stopId, arrival, departure }) => (
+                    <li className="cedis-map-call" key={stopId}>
+                      <div>
+                        {stopButton(stopId)}
+                        {drawing.roles.get(stopId) === "transfer" && (
+                          <span className="map-call-transfer">
+                            {copy.transfer}
+                          </span>
+                        )}
+                      </div>
+                      <div className="cedis-map-call-times">
+                        {arrival != null && (
+                          <span>
+                            {timetable.to} {formatServiceMinute(arrival)}
+                          </span>
+                        )}
+                        {departure != null && (
+                          <span>
+                            {timetable.from} {formatServiceMinute(departure)}
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+        ) : network && !noGeometry ? (
+          <ul className="cedis-map-network-list">
+            {network.stops.features.map(({ id, properties }) => (
+              <li key={id}>
+                {stopButton(id)}
+                <p>
+                  {properties.modes.map((mode) => timetable[mode]).join(" · ")}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="transport-map__notice">
+            {failed || noGeometry ? copy.noStops : copy.loading}
+          </p>
+        )}
+      </details>
+    </div>
+  );
+}

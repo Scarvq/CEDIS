@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LogoMark } from "../components/logo-mark";
+import { Icon } from "../components/icon";
 import { JourneyPlanner } from "../components/journey-planner";
 import { messages } from "../i18n";
 
@@ -24,9 +25,19 @@ export default function PlannerPage() {
           ))}
         </span>
       </header>
-      <h1 id="hlavni-obsah" tabIndex={-1}>
-        {planner.title}
-      </h1>
+      <div className="planner-title-row">
+        <h1 id="hlavni-obsah" tabIndex={-1}>
+          {planner.title}
+        </h1>
+        <Link
+          className="map-action region-map-link"
+          href="/mapa"
+          prefetch={false}
+        >
+          <Icon name="map" />
+          {messages.maps.title}
+        </Link>
+      </div>
       <JourneyPlanner />
       <Link className="live-gallery-link" href="/spojeni">
         {messages.operational.gallery}
