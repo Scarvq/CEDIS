@@ -1,0 +1,43 @@
+{
+  "app": {
+    "name": "CEDIS",
+    "fullName": "Český dopravní informační systém",
+    "description": "Připravovaný plánovač cest veřejnou dopravou po Česku."
+  },
+  "navigation": {
+    "label": "Hlavní navigace",
+    "skipLink": "Přeskočit na hlavní obsah",
+    "planner": "Plánovač",
+    "about": "O CEDIS"
+  },
+  "warning": "Fiktivní demonstrační data. Nejde o skutečný odjezd ani o provozovanou dopravu.",
+  "planner": {
+    "title": "Plánovač spojení",
+    "intro": "Připravujeme plánovač cest veřejnou dopravou po Česku.",
+    "previewTitle": "Náhled vyhledávání",
+    "previewDescription": "Zadávání zastávek a vyhledávání spojení zatím není dostupné.",
+    "origin": {
+      "label": "Odkud",
+      "placeholder": "Výchozí zastávka"
+    },
+    "destination": {
+      "label": "Kam",
+      "placeholder": "Cílová zastávka"
+    },
+    "search": "Vyhledat spojení",
+    "resultsTitle": "Výsledky spojení",
+    "resultsDescription": "Výsledky a podrobnosti spojení se zobrazí po zpřístupnění vyhledávání."
+  },
+  "about": {
+    "title": "O CEDIS",
+    "intro": "Český dopravní informační systém připravujeme jako společný plánovač pro vlaky, autobusy a městskou dopravu.",
+    "statusTitle": "Aktuální stav",
+    "statusDescription": "Tato verze ukazuje podobu plánovače. Po zprovoznění ukázkového vyhledávání budou všechna spojení založena na fiktivních datech."
+  },
+  "notFound": {
+    "title": "Stránka nenalezena",
+    "description": "Požadovanou stránku se nepodařilo najít.",
+    "returnToPlanner": "Přejít na plánovač"
+  },
+  "warningLabel": "Upozornění k demonstračním datům"
+}

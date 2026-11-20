@@ -1,0 +1,25 @@
+# CEDIS architecture
+
+## Phase 1
+
+The Next.js App Router renders the planner and About pages. The root layout owns the shell, main landmark, and fictional-data warning. The navigation reads the active route so it can expose `aria-current="page"`. Planner fields are grouped in a disabled fieldset, and the preview has no form submission or data source.
+
+All Czech interface copy comes from `messages/cs.json`. The locale module keeps the document language and the `cs-CZ` locale consistent. Time formatting uses the Europe/Prague time zone and a 24-hour clock. Tailwind 4 exposes provisional design tokens in `src/app/globals.css`, and the app serves Inter locally with Latin and Latin Extended coverage.
+
+The app manifest declares standalone display and references the original icons. Phase 1 includes no service worker or offline behavior.
+
+## Planned request flow
+
+```text
+Frontend → Validated API → Journey Search Engine → Provider Registry → Transport Provider
+```
+
+| Boundary                       | Planned responsibility                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Experience and UI              | Collect search criteria and display returned journeys, detail views, and errors.                                                      |
+| Validated API                  | Validate and normalize external inputs, call the engine, and serialize a stable response.                                             |
+| Journey search engine          | Calculate routes from canonical transport data through a provider interface. Keep the engine independent of React and the UI runtime. |
+| Provider registry and adapters | Select and query transport data sources on the server. Normalize provider-specific records to canonical transport data.               |
+| Map rendering                  | Display prepared journeys and geometry received from the application. Route calculation stays in the engine.                          |
+
+Introduce each layer when its phase is approved. Phase 2 defines the canonical fictional demonstration network.
