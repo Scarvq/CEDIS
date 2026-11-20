@@ -23,6 +23,7 @@ export default function PersonalPage() {
       <h1 id="hlavni-obsah" tabIndex={-1}>
         {personal.title}
       </h1>
+      <p className="live-gallery-note">{messages.operational.profileNotice}</p>
       <div className="personal-layout">
         <section className="profile-card surface" aria-label={personal.preview}>
           <div className="profile-card__identity">

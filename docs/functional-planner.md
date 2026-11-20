@@ -14,7 +14,7 @@ The details show actual ordered legs, their timed stop calls, and scheduled tran
 
 The client reads `GET /api/journeys/stops` for the Czech-sorted list of `{ id, name }` records and the inclusive `calendar.startDate` and `calendar.endDate`. The catalog and search use the same demo provider and neither endpoint caches responses.
 
-`POST /api/journeys/search` accepts up to 4,096 UTF-8 bytes of JSON with `Content-Type: application/json`. It rejects unknown fields and accepts no provider selector. A request for Hrádek to Nový Brod, sídliště:
+`POST /api/journeys/search` accepts up to 4,096 UTF-8 bytes of JSON with `Content-Type: application/json`. It rejects unknown fields and query parameters. The stop catalog also rejects query parameters. Unsupported methods return HTTP 405 with `METHOD_NOT_ALLOWED` and an `Allow` header. `OPTIONS` returns HTTP 204. A request for Hrádek to Nový Brod, sídliště:
 
 ```json
 {

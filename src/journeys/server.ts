@@ -22,14 +22,26 @@ export function searchJourneys(request: Request) {
   });
 }
 
-export async function listPlannerStops() {
+export async function listPlannerStops(request: Request) {
+  if (new URL(request.url).searchParams.size > 0)
+    return apiFailure("INVALID_REQUEST", 400);
   try {
     const calendar = createRollingDemoCalendar();
     const provider = new ProviderRegistry(calendar).getProvider();
-    if (provider.getSourceInfo().kind !== "fictional")
+    const source = provider.getSourceInfo();
+    const records = await provider.getStops();
+    if (
+      source.kind !== "fictional" ||
+      !source.sourceId ||
+      records.some(
+        ({ provenance }) =>
+          provenance.kind !== "fictional" ||
+          provenance.sourceId !== source.sourceId,
+      )
+    )
       return apiFailure("PROVIDER_UNAVAILABLE", 503);
 
-    const stops = (await provider.getStops())
+    const stops = records
       .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name, "cs-CZ"));
     const body: StopCatalog = {

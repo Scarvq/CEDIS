@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
+import { isMapNetwork } from "../maps/client-response";
 import { plannerModes } from "../journeys/contract";
 import { formatServiceMinute } from "../journeys/time";
-import type { MapNetwork, MapResponse } from "../maps/contract";
+import type { MapNetwork } from "../maps/contract";
 import { journeyLines, journeyRoles, legCalls } from "../maps/journey";
 import type { JourneyConnection } from "../search/types";
 import type { StopId } from "../transport/model";
@@ -48,20 +50,10 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
   useEffect(() => {
     if (network) return;
     const controller = new AbortController();
-    fetch("/api/maps/network", { signal: controller.signal })
+    fetch("/api/maps/network", { signal: requestSignal(controller.signal) })
       .then(async (response) => {
-        const body = (await response.json()) as MapResponse;
-        if (
-          !response.ok ||
-          !body.ok ||
-          !body.fictional ||
-          !body.schematic ||
-          body.stops?.type !== "FeatureCollection" ||
-          !Array.isArray(body.stops.features) ||
-          body.routes?.type !== "FeatureCollection" ||
-          !Array.isArray(body.routes.features)
-        )
-          throw new Error();
+        const body: unknown = await response.json();
+        if (!response.ok || !isMapNetwork(body)) throw new Error();
         if (!controller.signal.aborted) {
           setNetwork(body);
         }
@@ -73,12 +65,23 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
   }, [attempt, network]);
 
   const selectionTrigger = useRef<HTMLElement | null>(null);
+  const inspectorClose = useRef<HTMLButtonElement>(null);
+  const focusInspector = useRef(false);
 
-  function chooseStop(stopId: StopId) {
+  useEffect(() => {
+    if (selected && focusInspector.current) {
+      inspectorClose.current?.focus();
+      focusInspector.current = false;
+    }
+  }, [selected]);
+
+  function chooseStop(stopId: StopId, marker?: HTMLButtonElement) {
     selectionTrigger.current =
-      document.activeElement instanceof HTMLElement
+      marker ??
+      (document.activeElement instanceof HTMLElement
         ? document.activeElement
-        : null;
+        : null);
+    focusInspector.current = marker !== undefined;
     setSelection({ scope, stopId });
   }
 
@@ -101,6 +104,21 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
       network.omittedRoutes > 0 ||
       (connection && drawing.lines.features.length < connection.legs.length));
   const noGeometry = network?.stops.features.length === 0;
+  const networkList =
+    network && !noGeometry ? (
+      <ul className="cedis-map-network-list">
+        {network.stops.features.map(({ id, properties }) => (
+          <li key={id}>
+            {stopButton(id)}
+            <p>{properties.modes.map((mode) => timetable[mode]).join(" · ")}</p>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="transport-map__notice">
+        {failed || noGeometry ? copy.noStops : copy.loading}
+      </p>
+    );
 
   return (
     <div className="transport-map">
@@ -156,10 +174,14 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
               <button
                 type="button"
                 className="cedis-stop-info__close"
+                ref={inspectorClose}
                 aria-label={copy.closeStop}
                 onClick={() => {
                   setSelection(undefined);
-                  selectionTrigger.current?.focus({ preventScroll: true });
+                  const trigger = selectionTrigger.current;
+                  requestAnimationFrame(() =>
+                    trigger?.focus({ preventScroll: true }),
+                  );
                 }}
               >
                 <span aria-hidden="true">×</span>
@@ -259,23 +281,16 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
               </li>
             ))}
           </ol>
-        ) : network && !noGeometry ? (
-          <ul className="cedis-map-network-list">
-            {network.stops.features.map(({ id, properties }) => (
-              <li key={id}>
-                {stopButton(id)}
-                <p>
-                  {properties.modes.map((mode) => timetable[mode]).join(" · ")}
-                </p>
-              </li>
-            ))}
-          </ul>
         ) : (
-          <p className="transport-map__notice">
-            {failed || noGeometry ? copy.noStops : copy.loading}
-          </p>
+          networkList
         )}
       </details>
+      {connection && network && !noGeometry && (
+        <details className="cedis-map-stop-list">
+          <summary>{copy.stops}</summary>
+          {networkList}
+        </details>
+      )}
     </div>
   );
 }

@@ -154,6 +154,7 @@
   "operational": {
     "errors": {
       "INVALID_REQUEST": "Zkontrolujte zadané údaje a zkuste to znovu.",
+      "METHOD_NOT_ALLOWED": "Tato metoda není pro rozhraní dostupná.",
       "INVALID_JSON": "Požadavek musí obsahovat platná data JSON.",
       "BODY_TOO_LARGE": "Požadavek na vyhledání je příliš velký.",
       "INVALID_STOP_ID": "Vyberte zastávku ze seznamu.",
@@ -171,7 +172,8 @@
       "INTERNAL_ERROR": "Spojení se nepodařilo vyhledat. Zkuste to znovu."
     },
     "gallery": "Ukázky původního návrhu",
-    "galleryNotice": "Ilustrační ukázka návrhu. Spojení a zastávky na této stránce jsou vymyšlené.",
+    "galleryNotice": "Ilustrační ukázka návrhu. Spojení, zastávky, ceny, zpoždění a obsazenost jsou vymyšlené.",
+    "profileNotice": "Ilustrační údaje profilu, historie cest a plateb.",
     "savedNotice": "Ilustrační ukázky uložených a nedávných cest.",
     "galleryForm": "Původní návrh plánovače",
     "form": "Vyhledat spojení",

@@ -27,6 +27,7 @@ export default async function DetailPage({
         title={messages.showcase.detail}
         subtitle={messages.operational.gallery}
       />
+      <p className="live-gallery-note">{messages.operational.galleryNotice}</p>
       <JourneyDetail journey={journey} />
     </div>
   );

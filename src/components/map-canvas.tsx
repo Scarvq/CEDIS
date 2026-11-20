@@ -11,6 +11,7 @@ import type {
 } from "../maps/contract";
 import type { StopRole } from "../maps/journey";
 import { type MapTheme, mapPalettes, schematicStyle } from "../maps/style";
+import { availableMapTargets } from "../maps/targets";
 import type { StopId } from "../transport/model";
 import { Icon } from "./icon";
 
@@ -26,7 +27,7 @@ interface MapCanvasProps {
   readonly network: MapNetwork;
   readonly drawing: MapDrawing;
   readonly selected: StopId | undefined;
-  readonly onSelect: (id: StopId) => void;
+  readonly onSelect: (id: StopId, trigger: HTMLButtonElement) => void;
   readonly onReady?: (ready: true) => void;
 }
 
@@ -35,6 +36,7 @@ interface MapControls {
   select: (selected: StopId | undefined) => void;
   zoom: (increment: number) => void;
   fit: () => void;
+  layout: () => void;
 }
 
 const lightTheme = (): MapTheme =>
@@ -59,6 +61,10 @@ export function MapCanvas({
     "loading",
   );
   const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (phase === "ready") controls.current?.layout();
+  }, [phase]);
 
   useEffect(() => {
     currentDrawing.current = drawing;
@@ -99,6 +105,8 @@ export function MapCanvas({
         map.off("webglcontextlost", fail);
         map.remove();
       }
+      // A constructor can append a canvas before WebGL initialization fails.
+      element?.replaceChildren();
       controls.current = null;
     }
 
@@ -133,9 +141,12 @@ export function MapCanvas({
         renderer.getCanvas().setAttribute("aria-label", copy.canvas);
         renderer.on("error", fail);
         renderer.on("webglcontextlost", fail);
+        renderer.on("moveend", layout);
 
         resize = new ResizeObserver(() => {
-          if (element.clientWidth && element.clientHeight) renderer.resize();
+          if (!element.clientWidth || !element.clientHeight) return;
+          renderer.resize();
+          layout();
         });
         resize.observe(element);
         theme = new MutationObserver(() => {
@@ -182,7 +193,7 @@ export function MapCanvas({
           label.textContent = stop.properties.name;
           label.setAttribute("aria-hidden", "true");
           button.append(label);
-          button.onclick = () => selectStop.current(stop.id);
+          button.onclick = () => selectStop.current(stop.id, button);
           const position = stop.geometry.coordinates;
           const marker = new Marker({ element: button, anchor: "center" })
             .setLngLat(position)
@@ -215,6 +226,57 @@ export function MapCanvas({
             renderer.jumpTo({ center: position });
         }
 
+        function layout() {
+          const host = renderer.getContainer();
+          if (!host.clientWidth || !host.clientHeight) return;
+
+          const viewport = host.getBoundingClientRect();
+          const overlays = Array.from(
+            host
+              .closest(".cedis-map-stage")
+              ?.querySelectorAll(
+                ".cedis-map-controls, .cedis-map-source, .cedis-stop-info",
+              ) ?? [],
+            (element) => element.getBoundingClientRect(),
+          );
+          const selected = currentSelection.current;
+          const roles = currentDrawing.current.roles;
+          const priority = (id: StopId, element: HTMLButtonElement) => {
+            if (element === document.activeElement) return 0;
+            if (id === selected) return 1;
+            const role = roles.get(id);
+            if (role === "transfer") return 2;
+            if (role === "origin" || role === "destination") return 3;
+            if (role) return 4;
+            return element.dataset.interchange ? 5 : 6;
+          };
+
+          const targets = markers
+            .map(({ id, position, element }) => {
+              const point = renderer.project(position);
+              const x = viewport.left + point.x;
+              const y = viewport.top + point.y;
+              const halfWidth = element.offsetWidth / 2;
+              const halfHeight = element.offsetHeight / 2;
+              return {
+                id,
+                rank: priority(id, element),
+                bounds: {
+                  left: x - halfWidth,
+                  right: x + halfWidth,
+                  top: y - halfHeight,
+                  bottom: y + halfHeight,
+                },
+              };
+            })
+            .sort((a, b) => a.rank - b.rank);
+          const available = availableMapTargets(targets, viewport, overlays);
+          for (const marker of markers) {
+            const covered = !available.has(marker.id);
+            marker.element.disabled = covered;
+          }
+        }
+
         function select(value: StopId | undefined) {
           for (const marker of markers) {
             marker.element.setAttribute(
@@ -222,6 +284,7 @@ export function MapCanvas({
               String(marker.id === value),
             );
           }
+          layout();
         }
 
         function show(view: MapDrawing) {
@@ -260,6 +323,7 @@ export function MapCanvas({
           initialized = true;
           controls.current = {
             show,
+            layout,
             select,
             fit,
             zoom: (increment) =>

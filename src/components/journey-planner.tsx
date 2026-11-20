@@ -1,14 +1,18 @@
 "use client";
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
+import {
+  isSearchSuccess,
+  isStopCatalog,
+  readApiFailure,
+} from "../journeys/client-response";
 import {
   type ApiFailure,
   type JourneySearchRequest,
-  type JourneySearchResponse,
   type SearchField,
   type StopCatalog,
-  type StopCatalogResponse,
   maxPlannerTransfers,
   operatingEnd,
   operatingStart,
@@ -73,13 +77,14 @@ export function JourneyPlanner() {
   const [mapReady, setMapReady] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ id: string }>();
   const searchRequest = useRef<AbortController | null>(null);
+  const resultOpener = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/journeys/stops", { signal: controller.signal })
+    fetch("/api/journeys/stops", { signal: requestSignal(controller.signal) })
       .then(async (response) => {
-        const body = (await response.json()) as StopCatalogResponse;
-        if (!response.ok || !body.ok || !body.fictional) throw new Error();
+        const body: unknown = await response.json();
+        if (!response.ok || !isStopCatalog(body)) throw new Error();
         if (!controller.signal.aborted) {
           setCatalog(body);
           const now = pragueDeparture(new Date());
@@ -182,14 +187,14 @@ export function JourneyPlanner() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(query),
-        signal: request.signal,
+        signal: requestSignal(request.signal),
       });
-      const body = (await response.json()) as JourneySearchResponse;
+      const body: unknown = await response.json();
       if (searchRequest.current !== request) return;
-      if (response.ok && body.ok && body.fictional === true) {
+      if (response.ok && isSearchSuccess(body)) {
         setOutcome({ kind: "success", query, connections: body.connections });
       } else {
-        reject(body.ok ? undefined : body);
+        reject(response.ok ? undefined : readApiFailure(body));
       }
     } catch {
       if (searchRequest.current === request) reject();
@@ -568,14 +573,16 @@ export function JourneyPlanner() {
                   {copy.displayed} <b>{outcome.connections.length}</b>
                 </p>
                 <ol className="live-cards" aria-label={copy.summary}>
-                  {outcome.connections.map((connection) => (
+                  {outcome.connections.map((connection, index) => (
                     <li key={connection.id}>
                       <ConnectionCard
                         connection={connection}
+                        id={"planner-connection-" + index}
                         name={stopName}
                         selected={connection.id === selected?.id}
                         onSelect={() => {
                           setSelected(connection);
+                          resultOpener.current = "planner-connection-" + index;
                           const next = view === "map" ? "map" : "detail";
                           if (
                             next === "detail" &&
@@ -647,7 +654,9 @@ export function JourneyPlanner() {
                 onClick={() => {
                   setSelected(undefined);
                   setView("results");
-                  setFocusTarget({ id: "planner-results-heading" });
+                  setFocusTarget({
+                    id: resultOpener.current ?? "planner-results-heading",
+                  });
                 }}
               >
                 <Icon name="left" />

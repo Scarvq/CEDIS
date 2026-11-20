@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { messages } from "../src/i18n";
 import { handleMapRequest, projectNetwork } from "../src/maps/http";
+import { availableMapTargets } from "../src/maps/targets";
 import { journeyLines, journeyRoles } from "../src/maps/journey";
 import { mapPalettes, schematicStyle } from "../src/maps/style";
 import { CedisDemoProvider } from "../src/providers/demo/CedisDemoProvider";
@@ -289,4 +290,66 @@ describe("scheduled journey map", () => {
       readFileSync(new URL("../src/maps/server.ts", import.meta.url), "utf8"),
     ).toMatch(/^import "server-only";/);
   });
+});
+
+it("matches the 22 documented directional patterns independently of provider route order", async () => {
+  const expected = {
+    "R-101": "HRA HRZ NBN VLL VEL",
+    "R-102": "VEL VLL NBN HRZ HRA",
+    "S-201": "HRA NBN VEL",
+    "S-202": "VEL NBN HRA",
+    "R-301": "JAV JAL NBN LHM LHO",
+    "R-302": "LHO LHM NBN JAL JAV",
+    "S-401": "JAV NBN LHO",
+    "S-402": "LHO NBN JAV",
+    "R-501": "NBN UDM STU",
+    "R-502": "STU UDM NBN",
+    "S-601": "NBN STU",
+    "S-602": "STU NBN",
+    "B-12-f": "HRA NBN LHO",
+    "B-12-r": "LHO NBN HRA",
+    "B-24-f": "JAV NBN VEH",
+    "B-24-r": "VEH NBN JAV",
+    "B-31-f": "NBN STU",
+    "B-31-r": "STU NBN",
+    "T-1-f": "NBN NAM NEM SID",
+    "T-1-r": "SID NEM NAM NBN",
+    "T-2-f": "NBN PRU SID",
+    "T-2-r": "SID PRU NBN",
+  };
+  const network = await projectNetwork(provider);
+  expect(network.routes.features).toHaveLength(22);
+  expect(
+    Object.fromEntries(
+      network.routes.features.map((feature) => [
+        feature.id.slice("route:".length),
+        feature.properties.stopIds
+          .map((id) => id.slice("stop:".length))
+          .join(" "),
+      ]),
+    ),
+  ).toEqual(expected);
+});
+
+it("only exposes whole map controls outside other touch targets and overlays", () => {
+  const viewport = { left: 0, top: 0, right: 320, bottom: 320 };
+  const bounds = (left: number, top: number) => ({
+    left,
+    top,
+    right: left + 44,
+    bottom: top + 44,
+  });
+  const targets = [
+    { id: "transfer", bounds: bounds(100, 100) },
+    { id: "neighbor", bounds: bounds(130, 110) },
+    { id: "clear", bounds: bounds(144, 100) },
+    { id: "under-overlay", bounds: bounds(250, 250) },
+    { id: "clipped", bounds: bounds(-5, 75) },
+  ];
+  expect([
+    ...availableMapTargets(targets, viewport, [bounds(250, 250)]),
+  ]).toEqual(["transfer", "clear"]);
+  expect([
+    ...availableMapTargets([targets[1], targets[0]], viewport, []),
+  ]).toEqual(["neighbor"]);
 });

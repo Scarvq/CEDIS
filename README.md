@@ -1,6 +1,6 @@
 # CEDIS
 
-Český dopravní informační systém is a Czech public-transport planner in development. The current interface follows the CEDIS reference design with a navy and cyan palette. The home planner calculates journeys from the canonical fictional CEDIS timetable.
+Český dopravní informační systém is a fictional Czech public-transport demonstration. The planner calculates journeys from the canonical demo timetable and displays them as timed itineraries and schematic maps.
 
 ## Local development
 
@@ -23,7 +23,7 @@ pnpm test
 pnpm build
 ```
 
-Run `pnpm start` after a successful build to serve it locally.
+Run `pnpm start` after a successful build to serve it locally. Search requires an online connection to the app. The appearance choice is stored on the device.
 
 ## Project structure
 
@@ -37,3 +37,4 @@ Run `pnpm start` after a successful build to serve it locally.
 - [Functional journey planner](docs/functional-planner.md) describes the experience and its JSON API.
 - [Interactive transport maps](docs/interactive-maps.md) describes the map views, data and rendering.
 - [Architecture](docs/architecture.md) describes the application boundaries.
+- [Release readiness](docs/release-readiness.md) covers audits, deployment requirements, known limitations, and rollback.

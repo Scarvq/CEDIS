@@ -2,7 +2,7 @@ import { messages } from "../i18n";
 import type { TransportSourceInfo } from "../providers/types";
 import { JourneySearchError } from "../search/errors";
 import type { JourneyConnection } from "../search/types";
-import type { StopId } from "../transport/model";
+
 import {
   type ApiErrorCode,
   type ApiFailure,
@@ -15,6 +15,7 @@ import {
   operatingStart,
   plannerModes,
   validServiceDate,
+  validStopId,
 } from "./contract";
 
 const maxBodyBytes = 4096;
@@ -49,6 +50,7 @@ export function apiFailure(
   code: ApiErrorCode,
   status: number,
   field?: SearchField,
+  allow?: string,
 ) {
   const body: ApiFailure = {
     ok: false,
@@ -60,7 +62,7 @@ export function apiFailure(
   };
   return Response.json(body, {
     status,
-    headers: { "Cache-Control": "no-store" },
+    headers: { "Cache-Control": "no-store", ...(allow && { Allow: allow }) },
   });
 }
 
@@ -100,13 +102,6 @@ async function readBody(request: Request): Promise<unknown> {
   }
 }
 
-function stopId(value: unknown): value is StopId {
-  return (
-    typeof value === "string" &&
-    /^stop:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(value)
-  );
-}
-
 function integerInRange(
   value: unknown,
   min: number,
@@ -138,9 +133,9 @@ function parseQuery(body: unknown): JourneySearchRequest {
     maxResults,
     allowedModes,
   } = body as Partial<Record<SearchField, unknown>>;
-  if (!stopId(fromStopId))
+  if (!validStopId(fromStopId))
     throw new RequestFailure("INVALID_STOP_ID", "fromStopId");
-  if (!stopId(toStopId))
+  if (!validStopId(toStopId))
     throw new RequestFailure("INVALID_STOP_ID", "toStopId");
   if (fromStopId === toStopId)
     throw new RequestFailure("SAME_STOP", "toStopId");
@@ -184,9 +179,11 @@ export async function handleJourneySearch(
   dependencies: SearchDependencies,
 ) {
   try {
+    if (new URL(request.url).searchParams.size > 0)
+      return apiFailure("INVALID_REQUEST", 400);
     const query = parseQuery(await readBody(request));
     const source = dependencies.source();
-    if (source.kind !== "fictional")
+    if (source.kind !== "fictional" || !source.sourceId)
       return apiFailure("PROVIDER_UNAVAILABLE", 503);
     const connections = await dependencies.search(query);
     if (

@@ -13,7 +13,7 @@ The canvas supports keyboard panning and touch gestures. Its zoom and fit contro
 - `stops` is a GeoJSON FeatureCollection of Points. Each feature ID is the canonical stop ID. Coordinates use `[longitude, latitude]` and properties include `name`, `modes`, `fictional`, and `sourceId`.
 - `routes` is a FeatureCollection of LineStrings. Each feature ID is the canonical route ID. Properties include ordered `stopIds`, `routeId`, `lineCode`, `mode`, `fictional`, `schematic`, and `sourceId`.
 - The envelope includes provider `source` metadata, fictional and schematic flags, and counts of omitted stops and route lines. Invalid coordinates are omitted. Lines with a missing point are omitted in full so the remaining points are never joined across the gap.
-- Unexpected query parameters return HTTP 400 with `INVALID_MAP_REQUEST`. Unavailable or non-fictional providers return HTTP 503 with `MAP_DATA_UNAVAILABLE`.
+- Unexpected query parameters return HTTP 400 with `INVALID_MAP_REQUEST`. Unavailable or non-fictional providers return HTTP 503 with `MAP_DATA_UNAVAILABLE`. Unsupported methods return HTTP 405 with `METHOD_NOT_ALLOWED`. The response includes an `Allow` header, and `OPTIONS` returns HTTP 204.
 
 The selected overlay uses one LineString per timed search leg, in engine order. Its vertices come from that leg's boarding, intermediate, and alighting calls in order. The browser looks up their canonical coordinates. It does not solve routes or infer infrastructure. Transfer markers use the engine's transfer stop IDs. The overview keeps the canonical network visible in muted context behind a selected route.
 

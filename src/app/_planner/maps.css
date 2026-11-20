@@ -159,6 +159,9 @@
   cursor: pointer;
   will-change: transform;
 }
+.cedis-map-marker:disabled {
+  pointer-events: none;
+}
 .cedis-map-marker::before {
   width: 0.65rem;
   height: 0.65rem;

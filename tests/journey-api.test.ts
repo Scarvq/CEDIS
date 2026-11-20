@@ -243,3 +243,52 @@ it("keeps the planner's engine and model dependencies type-only and the API comp
   );
   expect(server).toMatch(/^import "server-only";/);
 });
+
+it("rejects unexpected search query strings before reading provider data", async () => {
+  const sourceInfo = vi.fn(canonical.source);
+  const response = await handleJourneySearch(
+    new Request("http://localhost/api/journeys/search?providerId=idsok", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(query),
+    }),
+    { ...canonical, source: sourceInfo },
+  );
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({
+    ok: false,
+    error: { code: "INVALID_REQUEST" },
+  });
+  expect(sourceInfo).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['"departureFromMinutes": 1e309', "INVALID_DEPARTURE_TIME"],
+  ['"maxTransfers": 9007199254740993', "INVALID_TRANSFER_LIMIT"],
+  ['"maxResults": 1e307', "INVALID_RESULT_LIMIT"],
+  ['"departureFromMinutes": NaN', "INVALID_JSON"],
+])(
+  "rejects unsafe numeric JSON without calculating a journey",
+  async (fragment, code) => {
+    const search = vi.fn(canonical.search);
+    const response = await handleJourneySearch(
+      request(JSON.stringify(query).slice(0, -1) + "," + fragment + "}"),
+      { ...canonical, search },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ ok: false, error: { code } });
+    expect(search).not.toHaveBeenCalled();
+  },
+);
+
+it("returns a typed error for an unexpected media type", async () => {
+  const response = await handleJourneySearch(
+    request(JSON.stringify(query), { "Content-Type": "text/plain" }),
+    canonical,
+  );
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({
+    ok: false,
+    error: { code: "INVALID_JSON" },
+  });
+});

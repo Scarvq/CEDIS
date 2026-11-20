@@ -429,9 +429,9 @@ vi.mock("maplibre-gl", () => ({
     canvas = document.createElement("canvas");
 
     constructor(options: { container: HTMLDivElement }) {
-      sdk.create();
       this.element = options.container;
       this.element.append(this.canvas);
+      sdk.create();
     }
 
     on() {}
@@ -695,5 +695,97 @@ describe("journey map interaction", () => {
       screen.getByRole("button", { name: "Hrádek zastávka" }),
     ).toBeVisible();
     expect(screen.getByText("Odjezd 08:10")).toBeVisible();
+  });
+});
+
+describe("release response and focus recovery", () => {
+  it("rejects malformed stop metadata and can reload the catalog", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...stops, stops: [null] }));
+    render(<JourneyPlanner />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(copy.stopsError);
+    expect(submit()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: copy.retry }));
+    await waitFor(() => expect(submit()).toBeEnabled());
+  });
+
+  it.each([
+    { ...success, connections: null },
+    {
+      ...success,
+      connections: [{ ...success.connections[0], legs: [{ mode: "rail" }] }],
+    },
+    {
+      ...success,
+      connections: [{ ...success.connections[0], transfers: [null] }],
+    },
+  ])(
+    "shows a recoverable search error for malformed itineraries",
+    async (payload) => {
+      await renderPlanner();
+      fillValidQuery();
+      fetchMock.mockResolvedValueOnce(Response.json(payload));
+      fireEvent.click(submit());
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        copy.errors.INTERNAL_ERROR,
+      );
+      fireEvent.click(screen.getByRole("button", { name: copy.retry }));
+      expect(
+        await screen.findByRole("list", { name: copy.summary }),
+      ).toBeVisible();
+    },
+  );
+
+  it("shows a local message even if the API response contains a private diagnostic", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          ok: false,
+          error: { code: "INTERNAL_ERROR", message: "internal diagnostics" },
+        },
+        { status: 500 },
+      ),
+    );
+    expect(submit()).toBeEnabled();
+    fireEvent.click(submit());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      copy.errors.INTERNAL_ERROR,
+    );
+    expect(screen.queryByText("internal diagnostics")).not.toBeInTheDocument();
+  });
+
+  it("keeps the itinerary and fallback list for a malformed geographic feature", async () => {
+    fetchMock.mockImplementation(async (url) =>
+      Response.json(
+        url === "/api/maps/network"
+          ? { ...networkFixture, stops: featureCollection([null]) }
+          : url === "/api/journeys/stops"
+            ? stops
+            : success,
+      ),
+    );
+    await openMappedJourney();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      mapCopy.dataUnavailable,
+    );
+    fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
+    expect(screen.getByText("Odjezd 08:10")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
+    expect(
+      screen.getByRole("list", { name: messages.showcase.timeline }),
+    ).toBeVisible();
+  });
+
+  it("returns focus to the original card when closing a journey", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fireEvent.click(submit());
+    const card = await screen.findByRole("button", {
+      name: /08:00.*Detail spojení/,
+    });
+    fireEvent.click(card);
+    fireEvent.click(screen.getByRole("button", { name: copy.backResults }));
+    expect(card).toHaveFocus();
   });
 });

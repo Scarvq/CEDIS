@@ -32,6 +32,10 @@ The [functional planner](functional-planner.md) loads canonical stops and sends 
 
 The [transport maps](interactive-maps.md) fetch a provider-derived GeoJSON network on demand. The client joins existing timed itinerary calls to those stops and draws schematic lines in a lazy, tile-free MapLibre view.
 
+## Phase 7
+
+The [release review](release-readiness.md) adds HTTP method and query validation, defensive client response parsing, actionable network failures, and an independent timetable reference test. Both operational maps and searches use the same fictional provider boundary.
+
 ## Request flow
 
 ```text

@@ -53,9 +53,11 @@ export function ConnectionCard({
   name,
   selected,
   onSelect,
+  id,
 }: {
   connection: JourneyConnection;
   name: StopName;
+  id: string;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -73,6 +75,7 @@ export function ConnectionCard({
     <button
       type="button"
       className="journey-card surface live-card"
+      id={id}
       aria-expanded={selected}
       onClick={onSelect}
     >

@@ -47,6 +47,13 @@ export const operatingEnd = 22 * 60;
 export const maxPlannerTransfers = 14;
 export const maxPlannerResults = 20;
 
+export function validStopId(value: unknown): value is StopId {
+  return (
+    typeof value === "string" &&
+    /^stop:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(value)
+  );
+}
+
 export function validServiceDate(value: unknown): value is ServiceDate {
   if (
     typeof value !== "string" ||
