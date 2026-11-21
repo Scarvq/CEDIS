@@ -1,0 +1,35 @@
+[Unit]
+Description=CEDIS private preview
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=cedis-preview
+Group=cedis-preview
+WorkingDirectory=/srv/cedis-preview/current
+EnvironmentFile=/etc/cedis-preview/app.env
+ExecStart=/usr/bin/env NODE_ENV=production HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1 /opt/cedis-preview/node/bin/node server.js
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=25s
+UMask=0027
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryHigh=512M
+MemoryMax=768M
+TasksMax=64
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

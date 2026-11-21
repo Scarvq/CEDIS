@@ -4,6 +4,8 @@
 	skip_install_trust
 	auto_https disable_redirects
 	servers {
+		protocols h1 h2
+		strict_sni_host on
 		timeouts {
 			read_header 5s
 			read_body 15s
@@ -15,13 +17,33 @@
 (preview_headers) {
 	header {
 		>Cache-Control "no-store"
+		Strict-Transport-Security "max-age=86400"
 		X-Robots-Tag "noindex, nofollow, noarchive"
 		-Server
 	}
 }
 
-https://{$CEDIS_PREVIEW_SITE:localhost:3443} {
+http://:{$CEDIS_PREVIEW_HTTP_PORT:3080} {
 	bind {$CEDIS_PREVIEW_BIND:127.0.0.1}
+	header {
+		Cache-Control "no-store"
+		-Server
+	}
+
+	@preview host {$CEDIS_PREVIEW_HOST:localhost}
+	handle @preview {
+		redir https://{$CEDIS_PREVIEW_HOST:localhost}:{$CEDIS_PREVIEW_HTTPS_PORT:3443}{uri} 308
+	}
+	handle {
+		respond "Preview request unsuccessful." 421
+	}
+}
+
+https://{$CEDIS_PREVIEW_HOST:localhost}:{$CEDIS_PREVIEW_HTTPS_PORT:3443} {
+	bind {$CEDIS_PREVIEW_BIND:127.0.0.1}
+	tls {
+		protocols tls1.2 tls1.3
+	}
 
 	route {
 		import preview_headers

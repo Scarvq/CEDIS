@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const origin = new URL(process.env.CEDIS_PREVIEW_SMOKE_ORIGIN ?? "");
 assert.equal(origin.protocol, "https:", "Use an HTTPS preview origin");
@@ -22,6 +23,7 @@ assert(
 const authorization =
   "Basic " + Buffer.from(user + ":" + password).toString("base64");
 
+const artifact = process.env.CEDIS_PREVIEW_SMOKE_ARTIFACT ?? ".";
 const search = "/api/journeys/search";
 const stops = "/api/journeys/stops";
 const network = "/api/maps/network";
@@ -39,6 +41,14 @@ const query = {
   departureFromMinutes: 480,
   allowedModes: ["rail"],
   maxTransfers: 1,
+};
+
+const directQuery = {
+  ...query,
+  fromStopId: "stop:JAV",
+  toStopId: "stop:VEH",
+  allowedModes: ["bus"],
+  maxTransfers: 0,
 };
 
 let denied = 0;
@@ -71,6 +81,11 @@ function previewHeaders(response, path) {
   assert.equal(
     response.headers.get("x-robots-tag"),
     "noindex, nofollow, noarchive",
+    path,
+  );
+  assert.match(
+    response.headers.get("strict-transport-security") ?? "",
+    /max-age=[1-9][0-9]*/,
     path,
   );
   assert.equal(response.headers.get("server"), null, path);
@@ -121,6 +136,9 @@ const searchRequest = post(JSON.stringify(query));
 for (const [path, init] of [
   ["/", {}],
   ["/mapa", {}],
+  ["/spojeni", {}],
+  ["/ulozene", {}],
+  ["/osobni", {}],
   [search, searchRequest],
   [stops, {}],
   [network, {}],
@@ -147,6 +165,24 @@ await deny(network, {
 });
 await deny(search, post("x".repeat(17000)));
 
+const cleartext = process.env.CEDIS_PREVIEW_SMOKE_HTTP_ORIGIN;
+if (cleartext) {
+  const http = new URL(cleartext);
+  assert.equal(http.protocol, "http:");
+  assert.equal(http.href, http.origin + "/");
+  assert.equal(http.hostname, origin.hostname);
+  const redirect = await fetch(new URL("/mapa", http), {
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+  });
+  assert.equal(redirect.status, 308);
+  assert.equal(
+    new URL(redirect.headers.get("location")).href,
+    new URL("/mapa", origin).href,
+  );
+  assert.equal(redirect.headers.get("www-authenticate"), null);
+}
+
 const page = await allow("/");
 assert.match(
   page.headers.get("content-security-policy") ?? "",
@@ -155,7 +191,7 @@ assert.match(
 const html = await page.text();
 assert(html.includes(demoWarning));
 const plannerAsset = html.match(/src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
-const media = readdirSync(".next/static/media");
+const media = readdirSync(join(artifact, ".next/static/media"));
 const plannerFont = media.find((name) =>
   /inter-latin-wght-normal\.[\w-]+\.woff2$/.test(name),
 );
@@ -180,6 +216,18 @@ for (const [path, mime] of [
 }
 const mapHtml = await (await allow("/mapa")).text();
 assert(mapHtml.includes(demoWarning) && mapHtml.includes(mapWarning));
+for (const path of [
+  "/server.js",
+  "/package.json",
+  "/.env",
+  "/_next/server/app-paths-manifest.json",
+]) {
+  const response = await allow(path, 404);
+  await response.body?.cancel();
+}
+for (const path of ["/spojeni", "/ulozene", "/osobni"]) {
+  assert((await (await allow(path)).text()).includes(demoWarning), path);
+}
 const pwa = await (await allow(manifest)).json();
 assert.equal(pwa.display, "standalone");
 assert.equal(pwa.scope, "/");
@@ -195,7 +243,7 @@ for (const icon of pwa.icons) {
 }
 assert.equal(
   await (await allow(license)).text(),
-  readFileSync("node_modules/maplibre-gl/LICENSE.txt", "utf8"),
+  readFileSync(join(artifact, "public/licenses/maplibre-gl.txt"), "utf8"),
 );
 const catalog = await (await allow(stops)).json();
 assert.equal(catalog.fictional, true);
@@ -215,6 +263,26 @@ async function approvedJourney() {
   assert.equal(trip.transfers[0].waitMinutes, 11);
 }
 await approvedJourney();
+const directBody = await (
+  await allow(search, 200, post(JSON.stringify(directQuery)))
+).json();
+const direct = directBody.connections.find(
+  (result) => result.departure === 486 && result.arrival === 537,
+);
+assert(direct, "The approved direct bus journey should be present");
+assert.equal(direct.provenance.kind, "fictional");
+assert.deepEqual(direct.transfers, []);
+assert.equal(direct.legs.length, 1);
+assert.equal(direct.legs[0].routeId, "route:B-24-f");
+assert(
+  direct.legs[0].intermediateStops.some(
+    (call) =>
+      call.stopId === "stop:NBN" &&
+      call.arrival === 514 &&
+      call.departure === 516,
+  ),
+);
+
 const preflight = await allow(search, 204, {
   method: "OPTIONS",
   headers: {
@@ -238,16 +306,28 @@ assert.equal(
   null,
 );
 
-for (let i = 0; i < 6; i++) await approvedJourney();
-const samples = [];
-for (let i = 0; i < 40; i++) {
-  const start = performance.now();
-  await approvedJourney();
-  samples.push(performance.now() - start);
+async function measure(run, count) {
+  for (let i = 0; i < 6; i++) await run();
+  const samples = [];
+  for (let i = 0; i < count; i++) {
+    const start = performance.now();
+    await run();
+    samples.push(performance.now() - start);
+  }
+  samples.sort((a, b) => a - b);
+  const percentile = (p) =>
+    Number(samples[Math.ceil(samples.length * p) - 1].toFixed(2));
+  return {
+    samples: samples.length,
+    p50Ms: percentile(0.5),
+    p95Ms: percentile(0.95),
+  };
 }
-samples.sort((a, b) => a - b);
-const percentile = (p) =>
-  Number(samples[Math.ceil(samples.length * p) - 1].toFixed(2));
+const searchLatency = await measure(approvedJourney, 40);
+const mapLatency = await measure(async () => {
+  const data = await (await allow(network)).json();
+  assert.equal(data.fictional, true);
+}, 25);
 await Promise.all(
   Array.from({ length: 24 }, async () => {
     await approvedJourney();
@@ -260,10 +340,8 @@ console.log(
     denied,
     authorized,
     concurrent,
-    search: {
-      samples: samples.length,
-      p50Ms: percentile(0.5),
-      p95Ms: percentile(0.95),
-    },
+    search: searchLatency,
+    map: mapLatency,
+    httpRedirect: Boolean(cleartext),
   }),
 );
