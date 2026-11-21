@@ -1,0 +1,239 @@
+/* Shared visual and motion tokens for operational screens. */
+:root {
+  --motion-fast: 140ms;
+  --motion-panel: 240ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --shadow-panel: 0 12px 32px rgb(1 10 24 / 0.12);
+  --shadow-floating: 0 16px 40px rgb(1 10 24 / 0.24);
+}
+
+:root[data-theme="light"] {
+  --shadow-panel: 0 12px 32px rgb(30 62 98 / 0.08);
+  --shadow-floating: 0 16px 40px rgb(30 62 98 / 0.16);
+}
+
+.home--operational .search-panel,
+.live-detail,
+.live-card.journey-card {
+  box-shadow: var(--shadow-panel);
+}
+
+.home--operational .search-panel {
+  border-color: var(--color-line);
+  background: linear-gradient(
+    160deg,
+    var(--color-search-top),
+    var(--color-surface) 52%
+  );
+}
+
+.live-workspace {
+  gap: clamp(1rem, 1.6vw, 1.5rem);
+}
+
+.planner-stop {
+  border-radius: 0.625rem;
+}
+
+.planner-stop:focus-within label,
+.live-field:focus-within label {
+  color: var(--color-accent);
+}
+
+.live-field input:focus-visible,
+.live-field select:focus-visible {
+  border-color: var(--color-accent);
+}
+
+.planner-stop__popup {
+  border-radius: 0.9rem;
+  box-shadow: var(--shadow-floating);
+}
+
+.planner-stop__options li[aria-selected="true"] {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+
+.live-options[open] summary {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.live-mode:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.live-card.journey-card {
+  gap: 0.55rem;
+  border-radius: 1.2rem;
+}
+
+.live-card[aria-expanded="true"] {
+  box-shadow:
+    inset 3px 0 var(--color-accent),
+    var(--shadow-panel);
+}
+
+.live-card__top strong {
+  line-height: 1.15;
+}
+
+.live-card__foot {
+  row-gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.live-route > span {
+  min-height: 0.25rem;
+}
+
+.live-detail {
+  border-radius: var(--radius-panel);
+}
+
+.live-detail__intro {
+  margin-block: 1rem 1.1rem;
+}
+
+.live-leg__calls {
+  padding-inline-start: 0.875rem;
+}
+
+.live-call::before {
+  inset-inline-start: -1.17rem;
+}
+
+.live-call--intermediate::before {
+  inset-inline-start: -1.105rem;
+}
+
+.live-transfer {
+  padding: 0.75rem;
+  border-radius: 0.85rem;
+}
+
+.cedis-map-frame {
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+
+.cedis-map-controls button,
+.cedis-stop-info {
+  box-shadow: var(--shadow-panel);
+}
+
+.cedis-map-legend {
+  gap: 0.55rem 1rem;
+}
+
+.dock {
+  box-shadow: var(--shadow-floating);
+}
+
+@media (hover: hover) {
+  .live-card.journey-card:hover {
+    border-color: var(--color-accent);
+  }
+
+  .map-action:hover,
+  .cedis-map-controls button:hover {
+    color: var(--color-accent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition:
+      background-color var(--motion-panel) var(--motion-ease),
+      color var(--motion-panel) var(--motion-ease);
+  }
+
+  .dock a,
+  .theme-toggle,
+  .primary-button,
+  .swap-button,
+  .planner-clear,
+  .live-quick button,
+  .live-options summary,
+  .live-mode,
+  .live-field input,
+  .live-field select,
+  .live-card.journey-card,
+  .map-action,
+  .cedis-map-controls button,
+  .cedis-stop-info__close {
+    transition:
+      background-color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease),
+      box-shadow var(--motion-fast) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease);
+  }
+
+  .primary-button:not(:disabled):active,
+  .swap-button:not(:disabled):active,
+  .live-card.journey-card:active,
+  .map-action:active,
+  .cedis-map-controls button:active,
+  .dock a:active {
+    transform: scale(0.98);
+  }
+
+  .swap-button svg,
+  .live-options summary svg:last-child {
+    transition: transform var(--motion-panel) var(--motion-ease);
+  }
+
+  .swap-button:active svg {
+    transform: rotate(180deg);
+  }
+
+  .planner-stop__popup:not([hidden]),
+  .live-form,
+  .live-results,
+  .live-state,
+  .live-cards,
+  .live-detail,
+  .cedis-stop-info,
+  .cedis-map-frame[data-map-status="ready"] {
+    animation: cedis-enter var(--motion-panel) var(--motion-ease) both;
+  }
+
+  .live-results__body[aria-busy="true"] .live-state > svg {
+    animation: cedis-loading 800ms var(--motion-ease) infinite alternate;
+  }
+
+  .live-options[open] fieldset,
+  .cedis-map-stop-list[open] > :not(summary) {
+    animation: cedis-reveal var(--motion-panel) var(--motion-ease) both;
+  }
+}
+
+@keyframes cedis-enter {
+  from {
+    opacity: 0.65;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cedis-reveal {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cedis-loading {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
