@@ -1,5 +1,7 @@
 # Fictional demonstration release
 
+This record describes the approved Phase 7 checkpoint. [Release candidate 1](release-candidate-1.md) contains the current verdict, verified MapLibre update, production security policy, and private HTTPS preview steps.
+
 CEDIS is a Czech journey planner for a fictional timetable and a schematic network. All operational stops, schedules and connection calculations come from the canonical demo provider. The application is suitable for evaluating the interface and search behavior on an online connection.
 
 ## Runtime and rollback
@@ -18,7 +20,7 @@ pnpm start
 
 Use `pnpm dev` for local development. For a conventional Next.js host, build the checked-out release commit with the lockfile and run `pnpm start`, or use the host's native Next.js deployment adapter. Set the port through the host or pass `--port` to the start command. Terminate TLS at the host and serve the application and all three APIs on the same origin.
 
-- Keep the response headers enabled and retain `Cache-Control: no-store` on the transport APIs. For any stricter host-level CSP, verify Next.js hydration, the initial theme script, and the MapLibre blob worker on the target host.
+- Keep the response headers enabled and retain `Cache-Control: no-store` on the transport APIs. For any stricter host-level CSP, verify Next.js hydration, the initial theme script, and the same-origin MapLibre worker on the target host.
 - Configure the host's standard request deadlines and reasonable per-client limits on the public search route. Observe status counts, latency percentiles, and 5xx or work-limit spikes. Avoid logging request bodies, full journey queries, or persistent visitor identifiers.
 - Smoke-test a valid transferred journey, an empty search, the map with a transfer selected, the warnings, the manifest, and icon delivery over HTTPS before traffic is switched.
 - Roll back by restoring the previous known-good build artifact or redeploying its exact commit with its lockfile. There are no data migrations or persisted user records to coordinate. Run the same smoke checks after rollback.

@@ -117,8 +117,13 @@ export function MapCanvas({
     }
 
     void import("maplibre-gl")
-      .then(({ Map: MapRenderer, Marker, LngLatBounds }) => {
+      .then(({ Map: MapRenderer, Marker, LngLatBounds, setWorkerUrl }) => {
         if (disposed) return;
+        // The bundler emits the module worker as a same-origin static asset.
+        setWorkerUrl(
+          new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url)
+            .href,
+        );
         const renderer = new MapRenderer({
           container: element,
           style: schematicStyle(network, lightTheme()),
