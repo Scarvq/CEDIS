@@ -374,6 +374,22 @@ describe("operational planner", () => {
     expect(screen.getByText(messages.warning)).toBeVisible();
   });
 
+  it("keeps completed results and their original query while editing the next search", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fetchMock.mockResolvedValueOnce(Response.json(success));
+    fireEvent.click(submit());
+    const card = await screen.findByRole("button", {
+      name: /08:00.*Detail spojení/,
+    });
+    fireEvent.change(time(), { target: { value: "09:00" } });
+    expect(workspace()).toHaveAttribute("data-state", "success");
+    expect(card).toBeInTheDocument();
+    expect(
+      screen.getByText(/08:00/, { selector: ".live-results__query p" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows an empty state with a way to refine the search", async () => {
     await renderPlanner();
     fillValidQuery();

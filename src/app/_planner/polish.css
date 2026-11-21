@@ -499,3 +499,102 @@
     white-space: normal;
   }
 }
+
+.desktop-planner-note {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .home--operational:has(.live-workspace[data-state="idle"])
+    .planner-title-row {
+    justify-content: center;
+    margin-block-start: clamp(1.5rem, 5vh, 3.5rem);
+    text-align: center;
+  }
+
+  .home--operational:has(.live-workspace[data-state="idle"]) .live-workspace {
+    display: block;
+    width: min(100%, 50rem);
+    margin: 1.25rem auto 0;
+  }
+
+  .live-workspace[data-state="idle"] .live-results {
+    display: none;
+  }
+
+  .live-workspace[data-state="idle"] .search-panel {
+    padding: clamp(1.25rem, 3vw, 2rem);
+  }
+
+  .live-workspace[data-state="idle"] .desktop-planner-note {
+    display: block;
+    margin-block-end: 1rem;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .live-workspace[data-state="idle"] .stop-fields {
+    grid-template-columns: minmax(0, 1fr) 2.75rem minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .live-workspace[data-state="idle"] .stop-fields__track {
+    display: none;
+  }
+
+  .live-workspace[data-state="idle"] .stop-fields > .planner-stop:nth-child(2) {
+    grid-column: 1;
+    grid-row: 1;
+    border: 1px solid var(--color-line);
+  }
+
+  .live-workspace[data-state="idle"] .stop-fields > .planner-stop:nth-child(3) {
+    grid-column: 3;
+    grid-row: 1;
+    border: 1px solid var(--color-line);
+  }
+
+  .live-workspace[data-state="idle"] .planner-stop {
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    background: var(--color-inset);
+  }
+
+  .live-workspace[data-state="idle"] .swap-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .live-workspace[data-state="idle"] .planner-stop__popup {
+    width: 100%;
+  }
+
+  .live-workspace:not([data-state="idle"]) .live-results__body {
+    max-width: 44rem;
+  }
+
+  .home--operational:has(.live-workspace[data-state="idle"])
+    .live-gallery-link {
+    display: block;
+    width: fit-content;
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 48rem) and (width < 85rem) {
+  .live-workspace:has(.live-detail),
+  .live-workspace[data-view="map"] {
+    grid-template-columns: minmax(16.5rem, 0.75fr) minmax(0, 1.4fr);
+  }
+
+  .live-workspace:has(.live-detail) .live-results {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .live-workspace .live-detail {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}

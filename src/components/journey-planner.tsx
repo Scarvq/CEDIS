@@ -143,8 +143,10 @@ export function JourneyPlanner() {
   }
 
   function change(field: SearchField, secondField?: SearchField) {
-    cancelSearch();
-    setOutcome({ kind: "idle" });
+    if (searchRequest.current) {
+      cancelSearch();
+      setOutcome({ kind: "idle" });
+    }
     setSelected(undefined);
     setView("form");
     setErrors((current) => ({
@@ -194,7 +196,11 @@ export function JourneyPlanner() {
     setFocusTarget({ id: "planner-results-heading" });
     function reject(failure?: ApiFailure) {
       if (failure?.error.field) {
-        setOutcome({ kind: "idle" });
+        setOutcome({
+          kind: "error",
+          query,
+          message: copy.errors.INVALID_REQUEST,
+        });
         showFieldErrors({ [failure.error.field]: failure.error.message });
         return;
       }
@@ -291,6 +297,7 @@ export function JourneyPlanner() {
     <div
       className="live-workspace"
       data-view={view}
+      data-state={outcome.kind}
       data-detail={selected ? "open" : undefined}
       onPointerDownCapture={() => {
         pointerInput.current = true;
@@ -307,6 +314,7 @@ export function JourneyPlanner() {
           {copy.form}
         </h2>
         <form className="search-panel" noValidate onSubmit={submit}>
+          <p className="desktop-planner-note">{copy.desktopIntro}</p>
           <div className="stop-fields">
             <div className="stop-fields__track" aria-hidden="true">
               <i />
