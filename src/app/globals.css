@@ -283,3 +283,90 @@ fieldset:disabled .primary-button--disabled {
       color 140ms ease;
   }
 }
+
+.toolbar-brand,
+.toolbar-actions {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .site-toolbar {
+    display: flex;
+    align-items: center;
+    gap: clamp(0.5rem, 1.5vw, 1.5rem);
+    width: min(100% - 2 * var(--page-gutter), 92rem);
+    min-height: 4rem;
+    margin: 0.625rem auto 0;
+    padding: 0.3rem 0.55rem 0.3rem 1rem;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-surface);
+  }
+
+  .site-toolbar .toolbar-brand {
+    display: inline-flex;
+    flex: 0 0 auto;
+    padding-inline-end: 1rem;
+    border-inline-end: 1px solid var(--color-line);
+    font-size: 1rem;
+  }
+
+  .site-toolbar .dock {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .site-toolbar .dock a,
+  .site-toolbar .dock button {
+    min-height: 2.75rem;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .toolbar-actions .toolbar-map,
+  .toolbar-actions .theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--color-line);
+    border-radius: 0.75rem;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
+  .toolbar-actions svg {
+    width: 1.1rem;
+    height: 1.1rem;
+  }
+
+  .toolbar-actions .toolbar-map:hover,
+  .toolbar-actions .toolbar-map[aria-current="page"] {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+  }
+
+  .home--operational .brand-bar,
+  .home--operational .region-map-link,
+  .personal-screen .profile-settings__content .theme-toggle {
+    display: none;
+  }
+
+  .page-content {
+    padding-block-start: 1.5rem;
+  }
+}
