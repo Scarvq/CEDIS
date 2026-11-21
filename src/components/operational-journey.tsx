@@ -70,7 +70,6 @@ export function ConnectionCard({
     toStopId,
     legs,
   } = connection;
-  const span = Math.max(durationMinutes, 1);
   return (
     <button
       type="button"
@@ -87,27 +86,6 @@ export function ConnectionCard({
         </strong>
         <span>{duration(durationMinutes)}</span>
       </span>
-      <span className="live-card__stops">
-        {name(fromStopId)} <span aria-hidden="true">→</span> {name(toStopId)}
-      </span>
-      <span className="live-route" aria-hidden="true">
-        {legs.map((leg, index) => (
-          <span
-            key={leg.tripId}
-            data-mode={modeColor(leg.mode)}
-            style={{
-              flexGrow: Math.max(
-                leg.alighting.arrival - leg.boarding.departure,
-                1,
-              ),
-              marginInlineEnd:
-                index < connection.transfers.length
-                  ? (connection.transfers[index].waitMinutes / span) * 16 + "%"
-                  : undefined,
-            }}
-          />
-        ))}
-      </span>
       <span className="live-card__foot">
         <span className="live-card__lines">
           {legs.map((leg) => (
@@ -116,6 +94,14 @@ export function ConnectionCard({
         </span>
         <span>{transfers(transferCount)}</span>
         <Icon name="right" />
+      </span>
+      <span className="live-route" aria-hidden="true">
+        {legs.map((leg) => (
+          <span key={leg.tripId} data-mode={modeColor(leg.mode)} />
+        ))}
+      </span>
+      <span className="live-card__stops">
+        {name(fromStopId)} <span aria-hidden="true">→</span> {name(toStopId)}
       </span>
       <span className="sr-only">{copy.showDetail}</span>
     </button>
