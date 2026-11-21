@@ -385,3 +385,117 @@
       );
   }
 }
+
+/* Compact date and time entry with optional native pickers. */
+.live-date-control {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.live-date-control > input {
+  flex: 1 1 auto;
+  padding-inline-end: 2.75rem;
+}
+.live-native-picker {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: 6;
+}
+.live-native-picker summary {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  color: var(--color-accent);
+  cursor: pointer;
+  list-style: none;
+}
+.live-native-picker summary::-webkit-details-marker {
+  display: none;
+}
+.live-native-picker summary svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.live-native-picker__panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.25rem);
+  inset-inline-end: 0;
+  width: min(16rem, calc(100vw - 3rem));
+  padding: 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-floating);
+}
+.live-native-picker__panel label {
+  display: block;
+  margin-block-end: 0.35rem;
+}
+.live-workspace h2[data-pointer-focus="true"]:focus-visible {
+  outline: none;
+}
+@media (width < 48rem) {
+  .home--operational:has(.live-workspace:not([data-view="form"]))
+    .planner-title-row
+    h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .home--operational:has(.live-workspace:not([data-view="form"]))
+    .planner-title-row {
+    height: 0;
+    overflow: visible;
+  }
+  .live-detail--map .cedis-map-frame,
+  .region-map-page .cedis-map-frame {
+    height: clamp(15rem, 52svh, 30rem);
+  }
+  .app-frame:has(.dock) .page-content {
+    padding-block-end: calc(7.5rem + env(safe-area-inset-bottom));
+  }
+  .cedis-map-stop-list,
+  .cedis-map-controls button,
+  .cedis-stop-info {
+    scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (width < 23rem) {
+  .live-schedule {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .live-date-control > input {
+    font-size: 0.9375rem;
+    padding-inline-start: 0.4rem;
+  }
+}
+
+@media (width < 48rem) {
+  .home--operational:has(.live-workspace:not([data-view="form"]))
+    .planner-title-row:has(h1:focus) {
+    height: auto;
+  }
+
+  .home--operational:has(.live-workspace:not([data-view="form"]))
+    .planner-title-row
+    h1:focus {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+}

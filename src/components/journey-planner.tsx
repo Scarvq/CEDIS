@@ -60,6 +60,25 @@ const fieldIds: Record<SearchField, string> = {
   allowedModes: "planner-mode-rail",
 };
 
+function displayDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return match
+    ? Number(match[3]) + ". " + Number(match[2]) + ". " + match[1]
+    : value;
+}
+
+function parseDate(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const match = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(value.trim());
+  return match
+    ? match[3] +
+        "-" +
+        match[2].padStart(2, "0") +
+        "-" +
+        match[1].padStart(2, "0")
+    : "";
+}
+
 export function JourneyPlanner() {
   const [catalog, setCatalog] = useState<StopCatalog>();
   const [catalogError, setCatalogError] = useState(false);
@@ -67,6 +86,7 @@ export function JourneyPlanner() {
   const [origin, setOrigin] = useState<StopSelection>({ text: "" });
   const [destination, setDestination] = useState<StopSelection>({ text: "" });
   const [departure, setDeparture] = useState({ date: "", time: "" });
+  const pointerInput = useRef(false);
   const [modes, setModes] = useState<readonly TransportMode[]>(plannerModes);
   const [maxTransfers, setMaxTransfers] = useState(maxPlannerTransfers);
   const [maxResults, setMaxResults] = useState(5);
@@ -89,7 +109,7 @@ export function JourneyPlanner() {
           setCatalog(body);
           const now = pragueDeparture(new Date());
           setDeparture((current) => ({
-            date: current.date || now.date,
+            date: current.date || displayDate(now.date),
             time: current.time || now.time,
           }));
         }
@@ -110,6 +130,9 @@ export function JourneyPlanner() {
     if (target) {
       const disclosure = target.closest("details");
       if (disclosure) disclosure.open = true;
+      if (target.matches("h2")) {
+        target.dataset.pointerFocus = String(pointerInput.current);
+      }
       target.focus();
     }
   }, [focusTarget]);
@@ -151,7 +174,7 @@ export function JourneyPlanner() {
   function chooseQuickTime(offset: number) {
     const time = pragueDeparture(new Date(), offset);
     change("serviceDate", "departureFromMinutes");
-    setDeparture(time);
+    setDeparture({ ...time, date: displayDate(time.date) });
     const minute = parseDepartureTime(time.time);
     if (minute < operatingStart || minute > operatingEnd)
       setErrors((current) => ({
@@ -210,14 +233,15 @@ export function JourneyPlanner() {
     const from = origin.stop?.id;
     const to = destination.stop?.id;
     const minute = parseDepartureTime(departure.time);
+    const serviceDate = parseDate(departure.date);
     if (!from) next.fromStopId = copy.errors.INVALID_STOP_ID;
     if (!to) next.toStopId = copy.errors.INVALID_STOP_ID;
     else if (from === to) next.toStopId = copy.errors.SAME_STOP;
-    if (!validServiceDate(departure.date))
+    if (!validServiceDate(serviceDate))
       next.serviceDate = copy.errors.INVALID_DATE;
     else if (
-      departure.date < catalog.calendar.startDate ||
-      departure.date > catalog.calendar.endDate
+      serviceDate < catalog.calendar.startDate ||
+      serviceDate > catalog.calendar.endDate
     )
       next.serviceDate = copy.errors.INVALID_SERVICE_DATE;
     if (
@@ -235,7 +259,7 @@ export function JourneyPlanner() {
     void run({
       fromStopId: from,
       toStopId: to,
-      serviceDate: departure.date,
+      serviceDate,
       departureFromMinutes: minute,
       maxTransfers,
       maxResults,
@@ -268,6 +292,12 @@ export function JourneyPlanner() {
       className="live-workspace"
       data-view={view}
       data-detail={selected ? "open" : undefined}
+      onPointerDownCapture={() => {
+        pointerInput.current = true;
+      }}
+      onKeyDownCapture={() => {
+        pointerInput.current = false;
+      }}
     >
       <p className="sr-only" role="status">
         {searchStatus}
@@ -349,20 +379,52 @@ export function JourneyPlanner() {
               <label htmlFor={fieldIds.serviceDate}>
                 {messages.planner.departureDate}
               </label>
-              <input
-                id={fieldIds.serviceDate}
-                type="date"
-                value={departure.date}
-                min={catalog?.calendar.startDate}
-                max={catalog?.calendar.endDate}
-                aria-invalid={errors.serviceDate ? true : undefined}
-                aria-describedby={errorId("serviceDate")}
-                onChange={({ currentTarget }) => {
-                  const date = currentTarget.value;
-                  change("serviceDate");
-                  setDeparture({ ...departure, date });
-                }}
-              />
+              <div className="live-date-control">
+                <input
+                  id={fieldIds.serviceDate}
+                  type="text"
+                  inputMode="text"
+                  placeholder="DD. MM. RRRR"
+                  value={departure.date}
+                  aria-invalid={errors.serviceDate ? true : undefined}
+                  aria-describedby={errorId("serviceDate")}
+                  onChange={({ currentTarget }) => {
+                    const date = currentTarget.value;
+                    change("serviceDate");
+                    setDeparture({ ...departure, date: displayDate(date) });
+                  }}
+                  onBlur={() => {
+                    const date = parseDate(departure.date);
+                    if (validServiceDate(date))
+                      setDeparture((current) => ({
+                        ...current,
+                        date: displayDate(date),
+                      }));
+                  }}
+                />
+                <details className="live-native-picker">
+                  <summary aria-label="Vybrat datum v kalendáři">
+                    <Icon name="calendar" />
+                  </summary>
+                  <div className="live-native-picker__panel">
+                    <label htmlFor="planner-date-picker">
+                      Vybrat datum v kalendáři
+                    </label>
+                    <input
+                      id="planner-date-picker"
+                      type="date"
+                      value={parseDate(departure.date)}
+                      min={catalog?.calendar.startDate}
+                      max={catalog?.calendar.endDate}
+                      onChange={({ currentTarget }) => {
+                        const date = currentTarget.value;
+                        change("serviceDate");
+                        setDeparture({ ...departure, date: displayDate(date) });
+                      }}
+                    />
+                  </div>
+                </details>
+              </div>
               {fieldError("serviceDate")}
               {errors.serviceDate === copy.errors.INVALID_SERVICE_DATE &&
                 catalog && (
@@ -376,25 +438,51 @@ export function JourneyPlanner() {
               <label htmlFor={fieldIds.departureFromMinutes}>
                 {messages.planner.departureTime}
               </label>
-              <input
-                id={fieldIds.departureFromMinutes}
-                type="time"
-                value={departure.time}
-                min={formatServiceMinute(operatingStart)}
-                max={formatServiceMinute(operatingEnd)}
-                aria-invalid={errors.departureFromMinutes ? true : undefined}
-                aria-describedby={[
-                  "planner-timezone",
-                  errorId("departureFromMinutes"),
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                onChange={({ currentTarget }) => {
-                  const time = currentTarget.value;
-                  change("departureFromMinutes");
-                  setDeparture({ ...departure, time });
-                }}
-              />
+              <div className="live-date-control">
+                <input
+                  id={fieldIds.departureFromMinutes}
+                  type="text"
+                  inputMode="text"
+                  placeholder="HH:MM"
+                  value={departure.time}
+                  aria-invalid={errors.departureFromMinutes ? true : undefined}
+                  aria-describedby={[
+                    "planner-timezone",
+                    errorId("departureFromMinutes"),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onChange={({ currentTarget }) => {
+                    const time = currentTarget.value;
+                    change("departureFromMinutes");
+                    setDeparture({ ...departure, time });
+                  }}
+                />
+                <details className="live-native-picker">
+                  <summary aria-label="Vybrat čas">
+                    <Icon name="clock" />
+                  </summary>
+                  <div className="live-native-picker__panel">
+                    <label htmlFor="planner-time-picker">Vybrat čas</label>
+                    <input
+                      id="planner-time-picker"
+                      type="time"
+                      value={
+                        Number.isFinite(parseDepartureTime(departure.time))
+                          ? departure.time
+                          : ""
+                      }
+                      min={formatServiceMinute(operatingStart)}
+                      max={formatServiceMinute(operatingEnd)}
+                      onChange={({ currentTarget }) => {
+                        const time = currentTarget.value;
+                        change("departureFromMinutes");
+                        setDeparture({ ...departure, time });
+                      }}
+                    />
+                  </div>
+                </details>
+              </div>
               {fieldError("departureFromMinutes")}
             </div>
           </div>

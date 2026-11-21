@@ -247,6 +247,49 @@ describe("operational planner", () => {
     });
   });
 
+  it("sends Czech date and time text as normalized service values", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fireEvent.change(date(), { target: { value: "21. 11. 2026" } });
+    fireEvent.change(time(), { target: { value: "09:15" } });
+    fireEvent.click(screen.getByText(copy.options));
+    fireEvent.click(submit());
+    expect(searchCalls()[0][1]?.body).toEqual(
+      expect.stringContaining('"serviceDate":"2026-11-21"'),
+    );
+    expect(searchCalls()[0][1]?.body).toEqual(
+      expect.stringContaining('"departureFromMinutes":555'),
+    );
+  });
+
+  it("updates Czech text from native date and time pickers", async () => {
+    await renderPlanner();
+    fireEvent.change(
+      screen.getByLabelText("Vybrat datum v kalendáři", { selector: "input" }),
+      {
+        target: { value: "2026-11-22" },
+      },
+    );
+    fireEvent.change(
+      screen.getByLabelText("Vybrat čas", { selector: "input" }),
+      {
+        target: { value: "09:30" },
+      },
+    );
+    expect(date()).toHaveValue("22. 11. 2026");
+    expect(time()).toHaveValue("09:30");
+  });
+
+  it("rejects impossible Czech dates and keeps the entered text for correction", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fireEvent.change(date(), { target: { value: "31. 2. 2026" } });
+    fireEvent.click(submit());
+    expect(date()).toHaveAttribute("aria-invalid", "true");
+    expect(date()).toHaveValue("31. 2. 2026");
+    expect(searchCalls()).toHaveLength(0);
+  });
+
   it("uses 24-hour Prague time for quick actions and keeps the requested time outside the window", async () => {
     await renderPlanner();
     expect(time()).toHaveValue("08:40");
@@ -256,7 +299,7 @@ describe("operational planner", () => {
     expect(time()).toHaveValue("08:55");
     vi.setSystemTime(new Date("2026-11-20T22:40:00Z"));
     fireEvent.click(screen.getByRole("button", { name: copy.plus60 }));
-    expect(date()).toHaveValue("2026-11-21");
+    expect(date()).toHaveValue("21. 11. 2026");
     expect(time()).toHaveValue("00:40");
     expect(time()).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByText(copy.errors.INVALID_DEPARTURE_TIME)).toBeVisible();
