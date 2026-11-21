@@ -1,0 +1,48 @@
+{
+	admin off
+	persist_config off
+	skip_install_trust
+	auto_https disable_redirects
+	servers {
+		timeouts {
+			read_header 5s
+			read_body 15s
+			idle 30s
+		}
+	}
+}
+
+(preview_headers) {
+	header {
+		>Cache-Control "no-store"
+		X-Robots-Tag "noindex, nofollow, noarchive"
+		-Server
+	}
+}
+
+https://{$CEDIS_PREVIEW_SITE:localhost:3443} {
+	bind {$CEDIS_PREVIEW_BIND:127.0.0.1}
+
+	route {
+		import preview_headers
+		basic_auth bcrypt CEDIS-Preview {
+			import "{$CEDIS_PREVIEW_USERS_FILE}"
+		}
+		request_body {
+			max_size 16KiB
+		}
+		reverse_proxy 127.0.0.1:{$CEDIS_PREVIEW_APP_PORT:3082} {
+			header_up -Authorization
+			header_up -Proxy-Authorization
+			transport http {
+				dial_timeout 2s
+				response_header_timeout 15s
+			}
+		}
+	}
+
+	handle_errors {
+		import preview_headers
+		respond "Preview request unsuccessful." {err.status_code}
+	}
+}

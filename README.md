@@ -37,5 +37,6 @@ Run `pnpm start` after a successful build to serve it locally. Search requires a
 - [Functional journey planner](docs/functional-planner.md) describes the experience and its JSON API.
 - [Interactive transport maps](docs/interactive-maps.md) describes the map views, data and rendering.
 - [Architecture](docs/architecture.md) describes the application boundaries.
+- [Release candidate 2](docs/release-candidate-2.md) records the private HTTPS preview setup, local verification, and manual deployment gates.
 - [Release candidate 1](docs/release-candidate-1.md) records current security and release evidence, the private preview procedure, and the remaining device checks.
 - [Phase 7 release readiness](docs/release-readiness.md) records the approved baseline and its historical audit.
