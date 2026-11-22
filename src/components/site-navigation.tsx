@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { messages } from "../i18n";
+import { CedisWordmark } from "./cedis-wordmark";
 import { Icon, type IconName } from "./icon";
-import { LogoMark } from "./logo-mark";
 import { ThemeToggle } from "./theme-toggle";
 
 const { navigation } = messages;
@@ -33,8 +33,7 @@ export function SiteNavigation() {
         href="/o-cedis"
         title={navigation.about}
       >
-        <LogoMark />
-        {messages.app.name}
+        <CedisWordmark />
       </Link>
       <nav aria-label={navigation.label} className="dock">
         {tabs.map(({ href, icon, label }) => {

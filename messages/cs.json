@@ -137,14 +137,13 @@
     "title": "O CEDIS",
     "intro": "Český dopravní informační systém vyhledává spojení veřejné dopravy ve fiktivním demonstračním regionu.",
     "statusTitle": "Vizuální identita",
-    "statusDescription": "Značka spojuje siluetu vlaku s azurovou, tmavě modrou a ledově bílou.",
+    "statusDescription": "Znak CEDIS kombinuje bílou a červenou na tmavě modrém podkladu.",
     "identityLabel": "Logo a barvy CEDIS",
-    "dark": "Tmavé",
-    "inverse": "Inverzní",
-    "light": "Světlé",
-    "cyan": "Cyan",
-    "navy": "Navy",
-    "ice": "Ice"
+    "symbol": "Samostatný znak",
+    "wordmark": "Vodorovné logo",
+    "navy": "Tmavě modrá",
+    "white": "Bílá",
+    "red": "Červená"
   },
   "notFound": {
     "title": "Stránka nenalezena",

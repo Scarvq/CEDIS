@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LogoMark } from "../components/logo-mark";
+import { CedisWordmark } from "../components/cedis-wordmark";
 import { Icon } from "../components/icon";
 import { JourneyPlanner } from "../components/journey-planner";
 import { messages } from "../i18n";
@@ -13,8 +13,7 @@ export default function PlannerPage() {
     <div className="home home--operational">
       <header className="brand-bar">
         <Link className="wordmark" href="/o-cedis" title={navigation.about}>
-          <LogoMark />
-          {app.name}
+          <CedisWordmark />
         </Link>
         <span className="country-badge" aria-label={navigation.countryLabel}>
           {navigation.countries.map((country, index) => (

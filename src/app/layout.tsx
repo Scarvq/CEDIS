@@ -14,11 +14,12 @@ export const metadata: Metadata = {
   description: messages.app.description,
   applicationName: messages.app.name,
   icons: {
-    icon: [
-      { url: "/icons/cedis-192.png", sizes: "192x192", type: "image/png" },
-    ],
     apple: [
-      { url: "/icons/cedis-192.png", sizes: "192x192", type: "image/png" },
+      {
+        url: "/icons/cedis-apple-180.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
     ],
   },
 };

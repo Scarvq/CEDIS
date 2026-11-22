@@ -15,14 +15,30 @@ describe("Czech time format", () => {
 });
 
 describe("web app manifest", () => {
-  it("declares Czech and both original icon sizes", () => {
+  it("declares Czech and the standard and maskable install icons", () => {
     expect(manifest()).toMatchObject({
       lang: "cs-CZ",
       start_url: "/",
       display: "standalone",
       icons: [
-        { src: "/icons/cedis-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icons/cedis-512.png", sizes: "512x512", type: "image/png" },
+        {
+          src: "/icons/cedis-192.png",
+          sizes: "192x192",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/icons/cedis-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "any",
+        },
+        {
+          src: "/icons/cedis-maskable-512.png",
+          sizes: "512x512",
+          type: "image/png",
+          purpose: "maskable",
+        },
       ],
     });
   });
