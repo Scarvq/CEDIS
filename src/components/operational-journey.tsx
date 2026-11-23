@@ -78,13 +78,15 @@ export function ConnectionCard({
       aria-expanded={selected}
       onClick={onSelect}
     >
-      <span className="live-card__top">
-        <strong>
-          {formatServiceMinute(departure)} <span aria-hidden="true">→</span>
-          <span className="sr-only"> {copy.to} </span>{" "}
-          {formatServiceMinute(arrival)}
-        </strong>
-        <span>{duration(durationMinutes)}</span>
+      <span className="live-card__stops">
+        <span className="live-card__stop">
+          <strong>{formatServiceMinute(departure)}</strong>
+          <span>{name(fromStopId)}</span>
+        </span>
+        <span className="live-card__stop">
+          <strong>{formatServiceMinute(arrival)}</strong>
+          <span>{name(toStopId)}</span>
+        </span>
       </span>
       <span className="live-card__foot">
         <span className="live-card__lines">
@@ -92,16 +94,15 @@ export function ConnectionCard({
             <LineBadge key={leg.tripId} leg={leg} />
           ))}
         </span>
-        <span>{transfers(transferCount)}</span>
+        <span>
+          {duration(durationMinutes)} · {transfers(transferCount)}
+        </span>
         <Icon name="right" />
       </span>
       <span className="live-route" aria-hidden="true">
         {legs.map((leg) => (
           <span key={leg.tripId} data-mode={modeColor(leg.mode)} />
         ))}
-      </span>
-      <span className="live-card__stops">
-        {name(fromStopId)} <span aria-hidden="true">→</span> {name(toStopId)}
       </span>
       <span className="sr-only">{copy.showDetail}</span>
     </button>

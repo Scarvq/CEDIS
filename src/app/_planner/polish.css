@@ -598,3 +598,51 @@
     grid-row: 1;
   }
 }
+
+/* Compact operational journey composition */
+.home--operational .planner-title-row h1 {
+  font-size: clamp(1.4rem, 2vw, 1.8rem);
+}
+
+.live-workspace {
+  gap: clamp(0.75rem, 1vw, 1rem);
+}
+
+.live-card.journey-card {
+  gap: 0.375rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.875rem;
+}
+
+.live-card__stops {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--color-ink);
+  font-size: 0.875rem;
+}
+
+.live-card__stop {
+  display: grid;
+  grid-template-columns: 3.7rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.live-card__stop strong {
+  font-size: 1.25rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.live-detail {
+  padding: clamp(0.875rem, 1.2vw, 1.1rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-results,
+  .live-detail {
+    animation: cedis-reveal 180ms ease-out;
+  }
+}
