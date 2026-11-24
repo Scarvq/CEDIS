@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../src/components/app-shell";
 import { JourneyPlanner } from "../src/components/journey-planner";
+import { JourneySheet } from "../src/components/journey-sheet";
 import { messages } from "../src/i18n";
 import type {
   JourneySearchSuccess,
@@ -847,5 +848,31 @@ describe("release response and focus recovery", () => {
     fireEvent.click(card);
     fireEvent.click(screen.getByRole("button", { name: copy.backResults }));
     expect(card).toHaveFocus();
+  });
+});
+
+describe("mobile journey sheet", () => {
+  it("shows full stop names and navigates three states by keyboard", () => {
+    render(
+      <JourneySheet
+        connection={success.connections[0]}
+        name={(id) => stops.stops.find((stop) => stop.id === id)?.name ?? id}
+      />,
+    );
+    const sheet = screen.getByRole("region", { name: "Přehled spojení" });
+    const handle = within(sheet).getByRole("button", {
+      name: "Rozbalit přehled spojení",
+    });
+    expect(within(sheet).getByText("Nový Brod, sídliště")).toBeVisible();
+    expect(handle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    expect(handle).toHaveAttribute("aria-expanded", "true");
+    expect(within(sheet).getByText("1 přestup")).toBeVisible();
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    expect(within(sheet).getByText("Hrádek zastávka")).toBeVisible();
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    expect(
+      within(sheet).queryByText("Hrádek zastávka"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -646,3 +646,234 @@
     animation: cedis-reveal 180ms ease-out;
   }
 }
+
+/* Reserve separate space for the route map and the journey sheet. */
+.journey-sheet {
+  display: none;
+}
+
+@media (width < 48rem),
+  (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .live-detail--map .cedis-map-stage {
+    position: relative;
+    display: grid;
+    grid-template-rows: minmax(10rem, 1fr) minmax(0, min(45%, 11rem));
+    gap: 0.5rem;
+    height: max(
+      22rem,
+      calc(
+        100dvh - 13rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      )
+    );
+  }
+
+  .live-detail--map .cedis-map-frame {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .journey-sheet {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 1rem;
+    background: var(--color-surface);
+  }
+
+  .journey-sheet__handle {
+    display: grid;
+    place-items: center;
+    flex: 0 0 2.75rem;
+    width: 100%;
+    min-height: 2.75rem;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .journey-sheet__handle > span {
+    width: 2.5rem;
+    height: 0.25rem;
+    border-radius: 1rem;
+    background: var(--color-muted);
+  }
+
+  .journey-sheet__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block-end: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+
+  .journey-sheet__summary {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0 0.75rem 0.5rem;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .journey-sheet__summary p {
+    display: grid;
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .journey-sheet__summary strong {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .journey-sheet__lines {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .journey-sheet__content:not([hidden]) {
+    padding: 0 0.75rem;
+  }
+
+  .live-detail--map .cedis-map-stage:has(.journey-sheet[data-level="half"]) {
+    grid-template-rows: minmax(10rem, 1fr) minmax(0, min(45%, 15rem));
+  }
+
+  .live-detail--map
+    .cedis-map-stage:has(.journey-sheet[data-level="expanded"]) {
+    grid-template-rows: minmax(10rem, 1fr) minmax(0, 45%);
+  }
+}
+
+@media (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .live-detail--map .cedis-map-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 38%);
+    grid-template-rows: minmax(0, 1fr);
+    height: max(
+      14rem,
+      calc(
+        100dvh - 8rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      )
+    );
+  }
+
+  .live-detail--map .cedis-map-stage:has(.journey-sheet[data-level]) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .journey-sheet__content:not([hidden]) {
+    animation: cedis-reveal 150ms ease-out;
+  }
+}
+
+.about-credit {
+  margin-block-start: 1.5rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--color-line);
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.about-credit h2 {
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+}
+
+.about-credit p {
+  margin-block-start: 0.35rem;
+}
+
+@media (width < 48rem) and (height < 42rem) {
+  .home--operational:has(.live-workspace[data-view="map"]) .brand-bar {
+    display: none;
+  }
+}
+
+/* Practical transport hierarchy */
+.home--operational .search-panel {
+  background: var(--color-surface);
+  border-radius: 0.625rem;
+}
+
+.live-cards {
+  gap: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 0.625rem;
+  overflow: hidden;
+}
+
+.live-cards > li + li {
+  border-block-start: 1px solid var(--color-line);
+}
+
+.live-card.journey-card {
+  border: 0;
+  border-radius: 0;
+  padding: 0.625rem 0.75rem;
+}
+
+.live-card[aria-expanded="true"] {
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+
+.live-route {
+  min-height: 0.4rem;
+}
+
+.live-detail,
+.journey-sheet,
+.cedis-map-frame {
+  border-radius: 0.625rem;
+}
+
+.live-detail__intro {
+  margin-block: 0.5rem;
+  padding-block-end: 0.5rem;
+}
+
+.live-itinerary {
+  gap: 0.4rem;
+}
+
+@media (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .home--operational .live-workspace[data-view="map"] {
+    display: block;
+  }
+
+  .live-workspace[data-view="map"] :is(.live-form, .live-results) {
+    display: none;
+  }
+
+  .live-workspace[data-view="map"] .live-detail--map {
+    max-width: none;
+  }
+
+  .home--operational:has(.live-workspace[data-view="map"]) .brand-bar {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (height < 32rem) and (width < 48rem) {
+  .app-frame:has(.live-workspace[data-view="map"]) .dock {
+    position: static;
+    min-height: 2.75rem;
+    margin-block: 0.25rem;
+    border-radius: 0.625rem;
+  }
+
+  .app-frame:has(.live-workspace[data-view="map"]) .dock a,
+  .app-frame:has(.live-workspace[data-view="map"]) .dock button {
+    flex-direction: row;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+  }
+
+  .app-frame:has(.live-workspace[data-view="map"]) .page-content {
+    padding-block-end: calc(1rem + env(safe-area-inset-bottom));
+  }
+}

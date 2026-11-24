@@ -67,6 +67,16 @@ export default function AboutPage() {
           </ul>
         </div>
       </section>
+      <section className="about-credit" aria-labelledby="development-credit">
+        <h2 id="development-credit">
+          Počáteční vývoj a pomoc s architekturou — GPT-5.6 Sol
+        </h2>
+        <p>
+          Počáteční plánování CEDIS, směřování UX, strategie testování a vedení
+          vydání
+        </p>
+        <p>2026</p>
+      </section>
     </div>
   );
 }

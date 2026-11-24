@@ -36,6 +36,7 @@ import {
 } from "./operational-journey";
 import { type StopSelection, StopCombobox } from "./stop-combobox";
 import { TransportMap } from "./transport-map";
+import { JourneySheet } from "./journey-sheet";
 
 const copy = messages.operational;
 type FieldErrors = Partial<Record<SearchField, string>>;
@@ -781,6 +782,11 @@ export function JourneyPlanner() {
                 connection={selected}
                 name={stopName}
                 onReady={setMapReady}
+                journeySheet={
+                  view === "map" ? (
+                    <JourneySheet connection={selected} name={stopName} />
+                  ) : undefined
+                }
               />
             </div>
           )}

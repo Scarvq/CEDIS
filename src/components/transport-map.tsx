@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
 import { isMapNetwork } from "../maps/client-response";
@@ -20,9 +20,15 @@ interface TransportMapProps {
   readonly connection?: JourneyConnection;
   readonly name?: (stopId: StopId) => string;
   readonly onReady?: (ready: true) => void;
+  readonly journeySheet?: ReactNode;
 }
 
-export function TransportMap({ connection, name, onReady }: TransportMapProps) {
+export function TransportMap({
+  connection,
+  name,
+  onReady,
+  journeySheet,
+}: TransportMapProps) {
   const [network, setNetwork] = useState<MapNetwork>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -160,6 +166,7 @@ export function TransportMap({ connection, name, onReady }: TransportMapProps) {
             )}
           </div>
         )}
+        {journeySheet}
         <div
           className="cedis-map-selection"
           aria-live="polite"
