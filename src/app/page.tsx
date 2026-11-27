@@ -15,14 +15,6 @@ export default function PlannerPage() {
         <Link className="wordmark" href="/o-cedis" title={navigation.about}>
           <CedisWordmark />
         </Link>
-        <span className="country-badge" aria-label={navigation.countryLabel}>
-          {navigation.countries.map((country, index) => (
-            <span key={country}>
-              {index > 0 && <span aria-hidden="true"> · </span>}
-              <b>{country}</b>
-            </span>
-          ))}
-        </span>
       </header>
       <div className="planner-title-row">
         <h1 id="hlavni-obsah" tabIndex={-1}>

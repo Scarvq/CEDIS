@@ -1,71 +1,25 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { ScreenHeader } from "../../components/screen-header";
 import { messages } from "../../i18n";
 
-const { about, app } = messages;
+const { about } = messages;
 export const metadata: Metadata = { title: about.title };
-
-const colors = [
-  { name: about.navy, color: "#001A3F" },
-  { name: about.white, color: "#FFFFFF" },
-  { name: about.red, color: "#EF0305" },
-];
 
 export default function AboutPage() {
   return (
     <div className="about-screen">
       <ScreenHeader title={about.title} backTo="/" />
       <p className="about-intro">{about.intro}</p>
-      <section className="brand-identity" aria-labelledby="brand-title">
-        <div className="brand-splash">
-          <Image
-            src="/icons/cedis-stacked.webp"
-            width={384}
-            height={384}
-            alt={app.name}
-            unoptimized
-          />
-        </div>
-        <div>
-          <h2 id="brand-title">{about.statusTitle}</h2>
-          <p>{about.statusDescription}</p>
-          <ul className="brand-versions" role="list">
-            <li>
-              <span className="brand-variant">
-                <Image
-                  className="brand-variant__mark"
-                  src="/icons/cedis-192.png"
-                  width={192}
-                  height={192}
-                  alt=""
-                  unoptimized
-                />
-              </span>
-              {about.symbol}
-            </li>
-            <li>
-              <span className="brand-variant">
-                <Image
-                  src="/icons/cedis-wordmark.webp"
-                  width={384}
-                  height={114}
-                  alt=""
-                  unoptimized
-                />
-              </span>
-              {about.wordmark}
-            </li>
-          </ul>
-          <ul className="brand-colors" role="list">
-            {colors.map(({ name, color }) => (
-              <li key={name}>
-                <span style={{ backgroundColor: color }} />
-                {name} {color}
-              </li>
-            ))}
-          </ul>
-        </div>
+      <section className="about-section" aria-labelledby="demo-title">
+        <h2 id="demo-title">Demonstrační data</h2>
+        <p>
+          Spojení, zastávky a jízdní řády jsou fiktivní a neslouží k plánování
+          skutečných cest.
+        </p>
+      </section>
+      <section className="about-section" aria-labelledby="version-title">
+        <h2 id="version-title">Verze</h2>
+        <p>CEDIS 0.1.0 · demonstrační verze</p>
       </section>
       <section className="about-credit" aria-labelledby="development-credit">
         <h2 id="development-credit">

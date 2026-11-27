@@ -69,7 +69,7 @@ describe("CEDIS shell", () => {
     expect(nav.getByRole("button", { name: "Jízdenky" })).toBeDisabled();
   });
 
-  it("keeps the warning and branding on the About screen", () => {
+  it("keeps the warning and explains the demo data on the About screen", () => {
     usePathname.mockReturnValue("/o-cedis");
     render(
       <AppShell>
@@ -77,7 +77,7 @@ describe("CEDIS shell", () => {
       </AppShell>,
     );
     expect(
-      screen.getByRole("heading", { name: "Vizuální identita" }),
+      screen.getByRole("heading", { name: "Demonstrační data" }),
     ).toBeVisible();
     expect(screen.getByText(messages.warning)).toBeVisible();
     expect(

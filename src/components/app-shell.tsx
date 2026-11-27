@@ -10,8 +10,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {messages.navigation.skipLink}
       </a>
       <DemoWarning />
-      <SiteNavigation />
       <main className="content-width page-content">{children}</main>
+      <SiteNavigation />
     </div>
   );
 }

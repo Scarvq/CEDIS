@@ -877,3 +877,151 @@
     padding-block-end: calc(1rem + env(safe-area-inset-bottom));
   }
 }
+
+/* One shared, practical application surface. */
+@media (width < 48rem) {
+  .content-width {
+    width: min(
+      calc(
+        100% - max(var(--page-gutter), env(safe-area-inset-left)) -
+          max(var(--page-gutter), env(safe-area-inset-right))
+      ),
+      68rem
+    );
+  }
+  .site-toolbar {
+    position: sticky;
+    z-index: 7;
+    bottom: 0;
+    margin-top: auto;
+  }
+  .site-toolbar .dock,
+  .app-frame:has(.live-workspace[data-view="map"]) .dock {
+    position: static;
+    width: 100%;
+    min-height: 4.25rem;
+    margin: 0;
+    padding: 0.25rem max(0.5rem, env(safe-area-inset-right))
+      calc(0.25rem + env(safe-area-inset-bottom))
+      max(0.5rem, env(safe-area-inset-left));
+    border: 0;
+    border-top: 1px solid var(--color-line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .app-frame:has(.dock) .page-content,
+  .app-frame:has(.live-workspace[data-view="map"]) .page-content {
+    padding-block-end: 1.5rem;
+  }
+  .home--operational .search-panel {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .live-detail {
+    padding-inline: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+.live-cards {
+  border: 0;
+  border-radius: 0;
+}
+.live-card.journey-card {
+  background: transparent;
+}
+.live-card[aria-expanded="true"] {
+  background: var(--color-accent-soft);
+}
+.live-card .live-route {
+  display: none;
+}
+.journey-sheet {
+  border: 0;
+  border-radius: 0;
+}
+.cedis-map-frame {
+  border-radius: 0.25rem;
+  box-shadow: none;
+}
+.about-section {
+  margin-block-start: 1.5rem;
+}
+.about-section p {
+  margin-block-start: 0.4rem;
+  line-height: 1.5;
+}
+@media (min-width: 48rem) {
+  .site-toolbar {
+    order: -1;
+  }
+  .home--operational .search-panel,
+  .live-detail {
+    border-radius: 0.375rem;
+  }
+  .live-workspace:not([data-state="idle"]) .live-results__body {
+    max-width: 54rem;
+  }
+}
+@media (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .live-detail--map .cedis-map-stage {
+    grid-template-columns: minmax(10rem, 1fr) minmax(15rem, 52%);
+  }
+  .journey-sheet .live-call {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+  .journey-sheet .live-call__times {
+    text-align: start;
+  }
+}
+
+@media (width < 48rem) {
+  .app-frame:has(.dock) {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .app-frame:has(.dock) .page-content {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .app-frame:has(.dock) .site-toolbar {
+    position: relative;
+    flex: none;
+  }
+  .live-detail.surface {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+}
+
+@media (min-width: 48rem) {
+  .app-frame > .demo-warning {
+    order: -2;
+  }
+}
+
+@media (width < 48rem),
+  (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .content-width,
+  .page-content:has(.home--operational),
+  .site-toolbar {
+    width: min(
+      calc(
+        100% - max(var(--page-gutter), env(safe-area-inset-left)) -
+          max(var(--page-gutter), env(safe-area-inset-right))
+      ),
+      92rem
+    );
+  }
+}
+@media (width < 48rem) {
+  .site-toolbar {
+    width: 100%;
+  }
+}
