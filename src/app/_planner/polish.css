@@ -1,17 +1,4 @@
 /* Shared visual and motion tokens for operational screens. */
-:root {
-  --motion-fast: 140ms;
-  --motion-panel: 180ms;
-  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --shadow-panel: 0 12px 32px rgb(1 10 24 / 0.12);
-  --shadow-floating: 0 16px 40px rgb(1 10 24 / 0.24);
-}
-
-:root[data-theme="light"] {
-  --shadow-panel: 0 12px 32px rgb(30 62 98 / 0.08);
-  --shadow-floating: 0 16px 40px rgb(30 62 98 / 0.16);
-}
-
 .home--operational .search-panel,
 .live-detail,
 .live-card.journey-card {

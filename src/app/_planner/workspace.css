@@ -90,7 +90,7 @@
   .live-detail,
   .live-itinerary,
   .live-detail--map > div:not([hidden]) {
-    animation: workspace-enter 180ms ease-out both;
+    animation: workspace-enter var(--motion-standard) var(--motion-ease) both;
   }
   .live-card.journey-card,
   .dock a,
@@ -100,9 +100,9 @@
   .live-options summary,
   .swap-button {
     transition:
-      background-color 150ms ease,
-      color 150ms ease,
-      border-color 150ms ease;
+      background-color var(--motion-fast) var(--motion-ease),
+      color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease);
   }
   @keyframes workspace-enter {
     from {
@@ -123,7 +123,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .live-detail--map > div:not([hidden]) {
-    animation: workspace-map-fade 180ms ease-out both;
+    animation: workspace-map-fade var(--motion-standard) var(--motion-ease) both;
   }
   @keyframes workspace-map-fade {
     from {
@@ -132,5 +132,51 @@
     to {
       opacity: 1;
     }
+  }
+}
+
+/* Shared control geometry and operational row rhythm. */
+.live-form .planner-stop,
+.live-field input,
+.live-field select,
+.live-native-picker summary,
+.live-quick button,
+.live-options summary,
+.swap-button,
+.map-action,
+.cedis-map-controls button,
+.dock a,
+.dock button,
+.toolbar-actions .toolbar-map,
+.toolbar-actions .theme-toggle {
+  border-radius: var(--radius-medium);
+}
+.live-card.journey-card {
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+}
+.live-card__foot {
+  gap: var(--space-2);
+  font-size: var(--text-meta);
+}
+.live-card__stops {
+  gap: var(--space-1);
+}
+.live-detail__intro {
+  padding-block-end: var(--space-2);
+}
+.live-line {
+  border-radius: var(--radius-small);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .planner-stop:focus-within,
+  .live-field input,
+  .live-options summary,
+  .journey-sheet__handle {
+    transition:
+      color var(--motion-fast) var(--motion-ease),
+      background-color var(--motion-fast) var(--motion-ease),
+      border-color var(--motion-fast) var(--motion-ease);
   }
 }

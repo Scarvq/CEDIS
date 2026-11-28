@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./_planner/tokens.css";
 @import "./_planner/planner.css";
 @import "./_planner/operational.css";
 @import "./_planner/maps.css";
@@ -38,8 +39,8 @@
   --color-tram-soft: light-dark(#f9e8ee, #35273e);
   --color-trolley: light-dark(#6e399d, #c298ff);
   --color-trolley-soft: light-dark(#eee4fa, #2d2949);
-  --radius-panel: 1.4rem;
-  --radius-control: 0.875rem;
+  --radius-panel: 0.75rem;
+  --radius-control: 0.5rem;
   --page-gutter: 1.125rem;
 }
 
