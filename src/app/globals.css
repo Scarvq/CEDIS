@@ -11,7 +11,7 @@
   /* Dominant interior background of /icons/cedis-wordmark.webp. */
   --brand-navy: #01143b;
   --brand-red: #ef3038;
-  --color-canvas: light-dark(#f4f5f7, #080b10);
+  --color-canvas: light-dark(#f4f5f7, #09111c);
   --color-surface: light-dark(#ffffff, #10151c);
   --color-inset: light-dark(#f8f9fb, #141a22);
   --color-raised: light-dark(#edf0f4, #19212b);
@@ -24,6 +24,8 @@
   --color-accent-soft: light-dark(#e6edf2, var(--color-raised));
   --color-selection-surface: light-dark(var(--color-raised), #1c2632);
   --color-selection-border: var(--color-control-line);
+  --color-filter-surface: var(--color-inset);
+  --color-filter-selected: var(--color-selection-surface);
   --color-on-accent: #ffffff;
   --color-primary: light-dark(var(--brand-navy), #355a78);
   --color-primary-hover: light-dark(#173461, #416783);

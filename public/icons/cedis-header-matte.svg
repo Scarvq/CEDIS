@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="wordmark" color-interpolation-filters="sRGB">
+      <!-- The navy matte has virtually no red. Both the white and red artwork do. -->
+      <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.2 0 0 0 -0.035" result="coverage" />
+      <!-- Subtract the uncovered matte in premultiplied color to keep soft edges. -->
+      <feFlood flood-color="#01143b" result="matte" />
+      <feComposite in="matte" in2="coverage" operator="out" result="uncovered-matte" />
+      <feComposite in="SourceGraphic" in2="uncovered-matte" operator="arithmetic" k2="1" k3="-1" />
+    </filter>
+  </defs>
+</svg>

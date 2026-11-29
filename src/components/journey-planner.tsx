@@ -90,6 +90,7 @@ export function JourneyPlanner() {
   const pointerInput = useRef(false);
   const [modes, setModes] = useState<readonly TransportMode[]>(plannerModes);
   const [maxTransfers, setMaxTransfers] = useState(maxPlannerTransfers);
+  const previousTransferLimit = useRef(maxPlannerTransfers);
   const [maxResults, setMaxResults] = useState(5);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [view, setView] = useState<View>("form");
@@ -172,6 +173,12 @@ export function JourneyPlanner() {
     setView("form");
     const first = Object.keys(next)[0] as SearchField | undefined;
     if (first) setFocusTarget({ id: fieldIds[first] });
+  }
+
+  function changeTransferLimit(limit: number) {
+    change("maxTransfers");
+    if (limit > 0) previousTransferLimit.current = limit;
+    setMaxTransfers(limit);
   }
 
   function chooseQuickTime(offset: number) {
@@ -514,42 +521,69 @@ export function JourneyPlanner() {
               </button>
             ))}
           </div>
+          <fieldset
+            className="journey-mode-picker"
+            aria-describedby={errorId("allowedModes")}
+          >
+            <legend>{copy.modes}</legend>
+            <div className="journey-mode-picker__choices">
+              <button
+                type="button"
+                className="journey-filter"
+                aria-pressed={modes.length === plannerModes.length}
+                onClick={() => {
+                  change("allowedModes");
+                  setModes(plannerModes);
+                }}
+              >
+                {copy.allModes}
+              </button>
+              {plannerModes.map((mode) => (
+                <label
+                  key={mode}
+                  className="journey-filter journey-filter--mode"
+                  data-mode={modeColor(mode)}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    id={"planner-mode-" + mode}
+                    checked={modes.includes(mode)}
+                    aria-invalid={errors.allowedModes ? true : undefined}
+                    onChange={({ currentTarget }) => {
+                      change("allowedModes");
+                      setModes(
+                        currentTarget.checked
+                          ? [...modes, mode]
+                          : modes.filter((item) => item !== mode),
+                      );
+                    }}
+                  />
+                  <ModeIcon mode={mode} />
+                  <span>{copy[mode]}</span>
+                </label>
+              ))}
+            </div>
+            {fieldError("allowedModes")}
+          </fieldset>
           <details className="live-options">
             <summary>
               <Icon name="sliders" />
               {copy.options}
               <Icon name="down" />
             </summary>
-            <fieldset aria-describedby={errorId("allowedModes")}>
-              <legend>{copy.modes}</legend>
-              <div className="live-modes">
-                {plannerModes.map((mode) => (
-                  <label
-                    key={mode}
-                    className="live-mode"
-                    data-mode={modeColor(mode)}
-                  >
-                    <input
-                      type="checkbox"
-                      id={"planner-mode-" + mode}
-                      checked={modes.includes(mode)}
-                      aria-invalid={errors.allowedModes ? true : undefined}
-                      onChange={({ currentTarget }) => {
-                        change("allowedModes");
-                        setModes(
-                          currentTarget.checked
-                            ? [...modes, mode]
-                            : modes.filter((item) => item !== mode),
-                        );
-                      }}
-                    />
-                    <ModeIcon mode={mode} />
-                    {copy[mode]}
-                  </label>
-                ))}
-              </div>
-              {fieldError("allowedModes")}
-            </fieldset>
+            <button
+              type="button"
+              className="journey-filter journey-filter--direct"
+              aria-pressed={maxTransfers === 0}
+              onClick={() =>
+                changeTransferLimit(
+                  maxTransfers === 0 ? previousTransferLimit.current : 0,
+                )
+              }
+            >
+              {copy.direct}
+            </button>
             <div className="live-schedule">
               <div className="live-field">
                 <label htmlFor={fieldIds.maxTransfers}>{copy.transfers}</label>
@@ -558,14 +592,13 @@ export function JourneyPlanner() {
                   value={maxTransfers}
                   aria-describedby={errorId("maxTransfers")}
                   aria-invalid={errors.maxTransfers ? true : undefined}
-                  onChange={({ currentTarget }) => {
-                    change("maxTransfers");
-                    setMaxTransfers(Number(currentTarget.value));
-                  }}
+                  onChange={({ currentTarget }) =>
+                    changeTransferLimit(Number(currentTarget.value))
+                  }
                 >
                   {[0, 1, 2].map((limit) => (
                     <option key={limit} value={limit}>
-                      {limit}
+                      {limit === 0 ? copy.direct : limit}
                     </option>
                   ))}
                   <option value={maxPlannerTransfers}>{copy.unlimited}</option>

@@ -42,11 +42,6 @@
   color: var(--color-accent);
 }
 
-.live-mode:has(input:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
 .live-card.journey-card {
   gap: 0.55rem;
   border-radius: 1.2rem;
@@ -138,7 +133,6 @@
   .planner-clear,
   .live-quick button,
   .live-options summary,
-  .live-mode,
   .live-field input,
   .live-field select,
   .live-card.journey-card,

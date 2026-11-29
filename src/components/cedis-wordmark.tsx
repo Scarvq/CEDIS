@@ -4,6 +4,7 @@ import { messages } from "../i18n";
 export function CedisWordmark() {
   return (
     <Image
+      className="cedis-header-wordmark"
       src="/icons/cedis-wordmark.webp"
       width={384}
       height={114}

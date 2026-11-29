@@ -228,9 +228,12 @@ describe("operational planner", () => {
     expect(destination()).toHaveValue("Hrádek");
     fireEvent.click(screen.getByText(copy.options));
     fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
-    fireEvent.change(screen.getByLabelText(copy.transfers), {
-      target: { value: "0" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: copy.direct }));
+    expect(screen.getByLabelText(copy.transfers)).toHaveValue("0");
+    expect(screen.getByRole("button", { name: copy.direct })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     fireEvent.change(screen.getByLabelText(copy.limit), {
       target: { value: "10" },
     });
@@ -246,6 +249,35 @@ describe("operational planner", () => {
       maxResults: 10,
       allowedModes: ["rail", "tram"],
     });
+  });
+
+  it("restores every supported mode and the previous transfer limit", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    const all = screen.getByRole("button", { name: copy.allModes });
+    const rail = screen.getByRole("checkbox", { name: copy.rail });
+    const bus = screen.getByRole("checkbox", { name: copy.bus });
+    const tram = screen.getByRole("checkbox", { name: copy.tram });
+    expect(all).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(rail);
+    fireEvent.click(tram);
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(bus).toBeChecked();
+    fireEvent.click(all);
+    expect(rail).toBeChecked();
+    expect(tram).toBeChecked();
+    expect(all).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByText(copy.options));
+    const limit = screen.getByLabelText(copy.transfers);
+    const direct = screen.getByRole("button", { name: copy.direct });
+    fireEvent.change(limit, { target: { value: "1" } });
+    fireEvent.click(direct);
+    expect(limit).toHaveValue("0");
+    fireEvent.click(direct);
+    expect(limit).toHaveValue("1");
+    expect(direct).toHaveAttribute("aria-pressed", "false");
   });
 
   it("sends Czech date and time text as normalized service values", async () => {
