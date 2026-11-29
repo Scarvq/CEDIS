@@ -74,15 +74,15 @@
     inset-inline-start: 5.46rem;
   }
 }
+.primary-button:not(:disabled):active {
+  background: var(--color-primary-pressed);
+}
 @media (hover: hover) {
-  .primary-button:not(:disabled):hover {
+  .primary-button:not(:disabled):hover:not(:active) {
     background: var(--color-primary-hover);
   }
   .live-card.journey-card:hover {
     background: var(--color-inset);
-  }
-  .live-card[aria-expanded="true"]:hover {
-    background: var(--color-accent-soft);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

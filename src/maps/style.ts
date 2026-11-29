@@ -4,7 +4,8 @@ import type { MapNetwork } from "./contract";
 
 export const mapPalettes = {
   dark: {
-    surface: "#0a1424",
+    // WebGL paint values cannot resolve CSS variables. Match the dark inset token.
+    surface: "#081a3c",
     rail: "#8fa2ff",
     bus: "#ffb850",
     tram: "#ff85a2",

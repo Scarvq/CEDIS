@@ -253,14 +253,17 @@
   padding: 0.375rem 0.625rem;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--brand-cyan);
+  background: var(--color-primary);
   color: var(--color-on-accent);
   font-size: 0.875rem;
   font-weight: 740;
   text-align: center;
 }
 .showcase-link:hover {
-  background: var(--brand-ice);
+  background: var(--color-primary-hover);
+}
+.showcase-link:active {
+  background: var(--color-primary-pressed);
 }
 
 .section-heading {
@@ -787,7 +790,9 @@ button.profile-row {
   color: var(--color-ink);
   cursor: pointer;
 }
-.theme-toggle[aria-pressed="true"],
+.theme-toggle[aria-pressed="true"] {
+  background: var(--color-raised);
+}
 .theme-toggle:hover {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);

@@ -8,29 +8,34 @@
 
 @theme static {
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
-  --brand-navy: #0a1220;
-  --brand-cyan: #5ce1f2;
-  --brand-ice: #eaf1fa;
-  --color-canvas: light-dark(#f4f5f7, #0b0d10);
-  --color-surface: light-dark(#ffffff, #13171c);
-  --color-raised: light-dark(#e9ecef, #20262d);
-  --color-inset: light-dark(#f8f9fa, #191e24);
-  --color-ink: light-dark(#111827, #f2f4f6);
-  --color-muted: light-dark(#525e6b, #aab3bc);
-  --color-line: light-dark(#d8dde3, #343c45);
-  --color-accent: light-dark(#245c70, #8bbdca);
-  --color-accent-soft: light-dark(#e2edf0, #20353b);
+  /* Dominant interior background of /icons/cedis-wordmark.webp. */
+  --brand-navy: #01143b;
+  --brand-red: #ef3038;
+  --color-canvas: light-dark(#f4f5f7, var(--brand-navy));
+  --color-surface: light-dark(#ffffff, #0b1d40);
+  --color-inset: light-dark(#f8f9fb, #081a3c);
+  --color-raised: light-dark(#edf0f4, #14284a);
+  --color-line: light-dark(#d6dde5, #344863);
+  --color-control-line: light-dark(#788698, #647c9a);
+  --color-ink: light-dark(#142035, #eef3fa);
+  --color-secondary: light-dark(#38495e, #c4d0e0);
+  --color-muted: light-dark(#526176, #a6b7cd);
+  --color-accent: light-dark(#285c70, #8db9c7);
+  --color-accent-soft: light-dark(#e6edf2, #15294b);
+  --color-selection-surface: var(--color-raised);
+  --color-selection-border: var(--color-control-line);
   --color-on-accent: #ffffff;
-  --color-primary: light-dark(#183d59, #286078);
-  --color-primary-hover: light-dark(#285976, #36788f);
-  --color-disabled-action: light-dark(#e0e4e8, #293139);
-  --color-disabled-action-ink: light-dark(#525e6b, #aab3bc);
+  --color-primary: light-dark(var(--brand-navy), #254c7c);
+  --color-primary-hover: light-dark(#173461, #315c8e);
+  --color-primary-pressed: light-dark(#0b2450, #1d3d66);
+  --color-disabled-action: light-dark(#e0e4e8, #1a2d4c);
+  --color-disabled-action-ink: var(--color-muted);
   --color-warm-soft: light-dark(#fff1d1, #2d2930);
   --color-warm-ink: light-dark(#6f4400, #ffbb58);
   --color-warning-surface: light-dark(#fff2d8, #272118);
   --color-warning-ink: light-dark(#684813, #f5d89d);
   --color-warning-line: light-dark(#e6d1a4, #665338);
-  --color-search-top: light-dark(#f8f9fa, #191e24);
+  --color-search-top: var(--color-raised);
   --color-train: light-dark(#384bb5, #8fa2ff);
   --color-train-soft: light-dark(#e6eafa, #232e4d);
   --color-bus: light-dark(#865300, #ffb850);
@@ -372,4 +377,33 @@ fieldset:disabled .primary-button--disabled {
   .page-content {
     padding-block-start: 1.5rem;
   }
+}
+
+/* Quiet selection fills leave the semantic route colors in the foreground. */
+.home--operational .live-cards .live-card[aria-expanded="true"] {
+  border-color: var(--color-selection-border);
+  background: var(--color-selection-surface);
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+
+.live-form
+  :is(
+    .live-field input,
+    .live-field select,
+    .live-options summary,
+    .live-quick button,
+    .swap-button
+  ):where(:not([aria-invalid="true"])) {
+  border-color: var(--color-control-line);
+}
+
+.live-form
+  .live-field
+  :is(input, select):focus-visible:where(:not([aria-invalid="true"])) {
+  border-color: var(--color-accent);
+}
+
+.live-card .live-card__endpoints,
+.live-results__query strong {
+  color: var(--color-secondary);
 }
