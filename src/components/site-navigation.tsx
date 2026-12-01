@@ -18,7 +18,10 @@ const tabs = [
 
 export function SiteNavigation() {
   const pathname = usePathname();
+  const connectionPage =
+    pathname === "/spojeni/detail" || pathname === "/spojeni/detail/mapa";
   if (
+    !connectionPage &&
     pathname !== "/" &&
     pathname !== "/ulozene" &&
     pathname !== "/osobni" &&
@@ -47,7 +50,13 @@ export function SiteNavigation() {
             <Link
               key={label}
               href={href}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={
+                pathname === href
+                  ? "page"
+                  : connectionPage && href === "/"
+                    ? "location"
+                    : undefined
+              }
             >
               {content}
             </Link>

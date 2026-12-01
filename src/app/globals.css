@@ -6,6 +6,7 @@
 @import "./_planner/polish.css";
 @import "./_planner/workspace.css";
 @import "./_planner/prototype-design.css";
+@import "./_planner/connection-pages.css";
 
 @theme static {
   --font-sans: "Inter Variable", Inter, system-ui, sans-serif;

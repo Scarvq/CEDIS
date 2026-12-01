@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../src/components/app-shell";
+import { ConnectionDetails } from "../src/components/connection-details";
 import { JourneyPlanner } from "../src/components/journey-planner";
 import { JourneySheet } from "../src/components/journey-sheet";
 import { messages } from "../src/i18n";
@@ -16,9 +17,19 @@ import type {
   StopCatalog,
 } from "../src/journeys/contract";
 import { featureCollection, type MapNetwork } from "../src/maps/contract";
+import {
+  detailPath,
+  journeyHref,
+  journeyMapPath,
+  readJourneyRoute,
+} from "../src/journeys/route-state";
+import type { JourneySearchRequest } from "../src/journeys/contract";
 import { pragueDeparture } from "../src/journeys/time";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(location.search),
+}));
 
 const copy = messages.operational;
 const stops: StopCatalog = {
@@ -116,6 +127,38 @@ const success: JourneySearchSuccess = {
   ],
 };
 
+const query = {
+  fromStopId: "stop:HRA",
+  toStopId: "stop:SID",
+  serviceDate: "2026-11-20",
+  departureFromMinutes: 480,
+  maxTransfers: 14,
+  maxResults: 5,
+  allowedModes: ["rail", "bus", "tram"],
+} as const satisfies JourneySearchRequest;
+const detail = success.connections[0];
+
+function journeyScreen(map = false, connection = detail) {
+  return (
+    <AppShell>
+      <ConnectionDetails
+        connection={connection}
+        stops={stops.stops}
+        query={query}
+        map={map}
+      />
+    </AppShell>
+  );
+}
+
+function disclose(section: "departure" | "modes") {
+  const panel = document.querySelector<HTMLDetailsElement>(
+    ".search-disclosure--" + section,
+  );
+  if (!panel) throw new Error("Missing " + section + " disclosure");
+  panel.open = true;
+}
+
 const fetchMock = vi.fn<typeof fetch>();
 const searchCalls = () =>
   fetchMock.mock.calls.filter(([url]) => url === "/api/journeys/search");
@@ -155,6 +198,8 @@ function fillValidQuery() {
 }
 
 beforeEach(() => {
+  history.replaceState(null, "", "/");
+  localStorage.clear();
   vi.setSystemTime(new Date("2026-11-20T07:40:00Z"));
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url) =>
@@ -169,6 +214,40 @@ afterEach(() => {
 });
 
 describe("operational planner", () => {
+  it("keeps secondary controls closed and searches using the visible defaults", async () => {
+    await renderPlanner();
+    expect(
+      document.querySelectorAll(".search-disclosures details[open]"),
+    ).toHaveLength(0);
+    expect(document.querySelector(".live-options")).not.toHaveAttribute("open");
+    select(origin(), "hrad", "Hrádek");
+    select(destination(), "sidliste", "Nový Brod, sídliště");
+    fireEvent.click(submit());
+    await screen.findByRole("link", { name: /Detail spojení/ });
+    expect(JSON.parse(searchCalls()[0][1]?.body as string)).toMatchObject({
+      departureFromMinutes: 520,
+      allowedModes: ["rail", "bus", "tram"],
+      serviceDate: "2026-11-20",
+    });
+  });
+
+  it("restores results and filter inputs from the URL without logging a new search", async () => {
+    history.replaceState(null, "", journeyHref("/", query));
+    await renderPlanner();
+    await screen.findByRole("link", { name: /Detail spojení/ });
+    expect(origin()).toHaveValue("Hrádek");
+    expect(time()).toHaveValue("08:00");
+    expect(screen.getByRole("heading", { name: copy.summary })).toHaveFocus();
+    expect(localStorage.getItem("cedis-recent-searches-v1")).toBeNull();
+  });
+
+  it("defaults to the next valid service time after operating hours", async () => {
+    vi.setSystemTime(new Date("2026-11-20T22:40:00Z"));
+    await renderPlanner();
+    expect(date()).toHaveValue("21. 11. 2026");
+    expect(time()).toHaveValue("05:00");
+  });
+
   it("completes Czech case- and accent-insensitive stop selection with arrow keys, Enter, Escape and clear", async () => {
     await renderPlanner();
     const input = origin();
@@ -227,6 +306,7 @@ describe("operational planner", () => {
     expect(origin()).toHaveValue("Nový Brod, sídliště");
     expect(destination()).toHaveValue("Hrádek");
     fireEvent.click(screen.getByText(copy.options));
+    disclose("modes");
     fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
     fireEvent.click(screen.getByRole("button", { name: copy.direct }));
     expect(screen.getByLabelText(copy.transfers)).toHaveValue("0");
@@ -238,7 +318,7 @@ describe("operational planner", () => {
       target: { value: "10" },
     });
     fireEvent.click(submit());
-    await screen.findByRole("button", { name: /08:00.*Detail spojení/ });
+    await screen.findByRole("link", { name: /08:00.*Detail spojení/ });
     expect(searchCalls()).toHaveLength(1);
     expect(JSON.parse(searchCalls()[0][1]?.body as string)).toEqual({
       fromStopId: "stop:SID",
@@ -254,6 +334,7 @@ describe("operational planner", () => {
   it("restores every supported mode and the previous transfer limit", async () => {
     await renderPlanner();
     fillValidQuery();
+    disclose("modes");
     const all = screen.getByRole("button", { name: copy.allModes });
     const rail = screen.getByRole("checkbox", { name: copy.rail });
     const bus = screen.getByRole("checkbox", { name: copy.bus });
@@ -325,6 +406,7 @@ describe("operational planner", () => {
 
   it("uses 24-hour Prague time for quick actions and keeps the requested time outside the window", async () => {
     await renderPlanner();
+    disclose("departure");
     expect(time()).toHaveValue("08:40");
     fireEvent.click(screen.getByRole("button", { name: copy.now }));
     expect(time()).toHaveValue("08:40");
@@ -354,6 +436,7 @@ describe("operational planner", () => {
     fillValidQuery();
     fireEvent.change(date(), { target: { value: "2027-01-01" } });
     fireEvent.click(screen.getByText(copy.options));
+    disclose("modes");
     for (const mode of [copy.rail, copy.bus, copy.tram])
       fireEvent.click(screen.getByRole("checkbox", { name: mode }));
     fireEvent.click(submit());
@@ -363,7 +446,7 @@ describe("operational planner", () => {
     expect(searchCalls()).toHaveLength(0);
   });
 
-  it("announces loading and prevents duplicates, then shows results, timed calls and mobile back actions", async () => {
+  it("announces loading and prevents duplicates, then links to results with a reconstruction URL", async () => {
     let finish!: (response: Response) => void;
     await renderPlanner();
     fillValidQuery();
@@ -382,24 +465,15 @@ describe("operational planner", () => {
 
     await act(() => finish(Response.json(success)));
     expect(screen.getByRole("status")).toHaveTextContent(copy.displayed + " 1");
-    const card = screen.getByRole("button", { name: /08:00.*Detail spojení/ });
+    const card = screen.getByRole("link", { name: /08:00.*Detail spojení/ });
     expect(card).toHaveTextContent("47 min");
     expect(card).toHaveTextContent("R-101");
     expect(card).toHaveTextContent("1 přestup");
-    fireEvent.click(card);
-    const detail = screen.getByRole("region", { name: copy.detail });
-    expect(workspace()).toHaveAttribute("data-view", "detail");
-    expect(card).toHaveAttribute("aria-expanded", "true");
-    expect(within(detail).getByRole("heading")).toHaveFocus();
-    expect(detail).toHaveTextContent("Hrádek zastávka");
-    expect(detail).toHaveTextContent("Příjezd 08:09");
-    expect(detail).toHaveTextContent("Odjezd 08:10");
-    expect(detail).toHaveTextContent("Čekání na přestup 8 min");
-    expect(detail).toHaveTextContent("Minimální doba na přestup 6 min");
-    expect(screen.getByText(messages.warning)).toBeVisible();
-    fireEvent.click(
-      within(detail).getByRole("button", { name: copy.backResults }),
+    expect(card).toHaveAttribute(
+      "href",
+      journeyHref(detailPath, query, detail.id),
     );
+    expect(location.search).toContain("from=stop%3AHRA");
     expect(workspace()).toHaveAttribute("data-view", "results");
     fireEvent.click(screen.getByRole("button", { name: copy.edit }));
     expect(workspace()).toHaveAttribute("data-view", "form");
@@ -412,7 +486,7 @@ describe("operational planner", () => {
     fillValidQuery();
     fetchMock.mockResolvedValueOnce(Response.json(success));
     fireEvent.click(submit());
-    const card = await screen.findByRole("button", {
+    const card = await screen.findByRole("link", {
       name: /08:00.*Detail spojení/,
     });
     fireEvent.change(time(), { target: { value: "09:00" } });
@@ -446,7 +520,7 @@ describe("operational planner", () => {
       copy.errors.INTERNAL_ERROR,
     );
     fireEvent.click(screen.getByRole("button", { name: copy.retry }));
-    await screen.findByRole("button", { name: /08:00.*Detail spojení/ });
+    await screen.findByRole("link", { name: /08:00.*Detail spojení/ });
     expect(searchCalls()).toHaveLength(2);
     expect(searchCalls()[0][1]?.body).toBe(searchCalls()[1][1]?.body);
   });
@@ -490,7 +564,7 @@ describe("operational planner", () => {
     expect(searchCalls()[0][1]?.signal?.aborted).toBe(true);
     await act(() => finish(Response.json(success)));
     expect(
-      screen.queryByRole("button", { name: /08:00.*Detail spojení/ }),
+      screen.queryByRole("link", { name: /08:00.*Detail spojení/ }),
     ).not.toBeInTheDocument();
     expect(workspace()).toHaveAttribute("data-view", "form");
     expect(time()).toHaveValue("09:00");
@@ -606,15 +680,8 @@ const networkFixture: MapNetwork = {
   omittedRoutes: 0,
 };
 
-async function openMappedJourney() {
-  await renderPlanner();
-  fillValidQuery();
-  fireEvent.click(submit());
-  const card = await screen.findByRole("button", {
-    name: /08:00.*Detail spojení/,
-  });
-  fireEvent.click(card);
-  fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
+function openMappedJourney() {
+  return render(journeyScreen(true));
 }
 
 function stubMapCatalog(response?: MapNetwork) {
@@ -643,27 +710,24 @@ describe("journey map interaction", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it("preserves the journey and warning on mobile while rendering the map only on demand", async () => {
+  it("loads the map only on the map page and keeps the selected journey and warning", async () => {
     stubMapCatalog(networkFixture);
-    await renderPlanner();
-    fillValidQuery();
-    fireEvent.click(submit());
-    fireEvent.click(
-      await screen.findByRole("button", { name: /08:00.*Detail spojení/ }),
-    );
+    const view = render(journeyScreen());
     expect(
       fetchMock.mock.calls.some(([url]) => url === "/api/maps/network"),
     ).toBe(false);
     expect(sdk.create).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
-    expect(workspace()).toHaveAttribute("data-view", "map");
+    const mapLink = screen.getByRole("link", { name: mapCopy.open });
+    expect(mapLink).toHaveAttribute(
+      "href",
+      journeyHref(journeyMapPath, query, detail.id),
+    );
+    view.rerender(journeyScreen(true));
     expect(
       screen.getByRole("heading", { name: mapCopy.journey }),
-    ).toHaveFocus();
+    ).toBeVisible();
     expect(screen.getByText(mapCopy.schematic, { exact: true })).toBeVisible();
     expect(screen.getByText(messages.warning)).toBeVisible();
-
     const transfer = await screen.findByRole("button", {
       name: "Nový Brod, nádraží · Přestup",
     });
@@ -678,21 +742,14 @@ describe("journey map interaction", () => {
     fireEvent.click(screen.getByRole("button", { name: mapCopy.zoomIn }));
     expect(sdk.zoom).toHaveBeenCalledWith(10, { duration: 0 });
 
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
-    expect(workspace()).toHaveAttribute("data-view", "detail");
-    expect(screen.getByRole("heading", { name: copy.detail })).toHaveFocus();
     expect(
-      screen.getByRole("list", { name: messages.showcase.timeline }),
-    ).toHaveTextContent("Hrádek zastávka");
+      screen.getByRole("link", { name: mapCopy.backDetail }),
+    ).toHaveAttribute("href", journeyHref(detailPath, query, detail.id));
+    view.rerender(journeyScreen());
+    expect(screen.getByRole("heading", { name: copy.detail })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: mapCopy.fit }),
     ).not.toBeInTheDocument();
-    expect(sdk.remove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.open }));
-    expect(screen.getByRole("button", { name: mapCopy.fit })).toBeVisible();
-    expect(sdk.create).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
-    fireEvent.click(screen.getByRole("button", { name: copy.backResults }));
     expect(sdk.remove).toHaveBeenCalledTimes(1);
   });
 
@@ -715,16 +772,13 @@ describe("journey map interaction", () => {
             : { ...success, connections: [...success.connections, other] },
       ),
     );
-    await openMappedJourney();
+    const view = openMappedJourney();
     await screen.findByRole("button", { name: mapCopy.fit });
     expect(sdk.draw.mock.lastCall?.[0].features).toHaveLength(2);
-    fireEvent.click(
-      screen.getByRole("button", { name: /08:10.*Detail spojení/ }),
-    );
+    view.rerender(journeyScreen(true, other));
     await waitFor(() =>
       expect(sdk.draw.mock.lastCall?.[0].features).toHaveLength(1),
     );
-    expect(workspace()).toHaveAttribute("data-view", "map");
     expect(sdk.create).toHaveBeenCalledTimes(1);
     document.documentElement.dataset.theme = "light";
     await waitFor(() =>
@@ -750,10 +804,9 @@ describe("journey map interaction", () => {
     expect(screen.getByText("Příjezd 08:09")).toBeVisible();
     expect(screen.getAllByText(mapCopy.transfer).length).toBeGreaterThan(1);
     expect(screen.getByRole("button", { name: copy.retry })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
     expect(
-      screen.getByRole("list", { name: messages.showcase.timeline }),
-    ).toBeVisible();
+      screen.getByRole("link", { name: mapCopy.backDetail }),
+    ).toHaveAttribute("href", journeyHref(detailPath, query, detail.id));
   });
 
   it("keeps the text alternative when the map renderer cannot start", async () => {
@@ -768,7 +821,7 @@ describe("journey map interaction", () => {
     fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
     expect(screen.getByText("Odjezd 08:10")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: mapCopy.backDetail }),
+      screen.getByRole("link", { name: mapCopy.backDetail }),
     ).toBeEnabled();
   });
 
@@ -864,22 +917,62 @@ describe("release response and focus recovery", () => {
     );
     fireEvent.click(screen.getByText(mapCopy.journeyStops, { exact: true }));
     expect(screen.getByText("Odjezd 08:10")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: mapCopy.backDetail }));
     expect(
-      screen.getByRole("list", { name: messages.showcase.timeline }),
-    ).toBeVisible();
+      screen.getByRole("link", { name: mapCopy.backDetail }),
+    ).toHaveAttribute("href", journeyHref(detailPath, query, detail.id));
   });
 
-  it("returns focus to the original card when closing a journey", async () => {
-    await renderPlanner();
-    fillValidQuery();
-    fireEvent.click(submit());
-    const card = await screen.findByRole("button", {
-      name: /08:00.*Detail spojení/,
+  it("encodes the user-selected journey and rejects ambiguous or invalid route state", () => {
+    const link = new URL(
+      journeyHref(detailPath, query, detail.id),
+      "http://localhost",
+    );
+    expect(readJourneyRoute(link.searchParams)).toEqual({
+      query,
+      id: detail.id,
     });
-    fireEvent.click(card);
-    fireEvent.click(screen.getByRole("button", { name: copy.backResults }));
-    expect(card).toHaveFocus();
+    link.searchParams.append("at", "480");
+    expect(readJourneyRoute(link.searchParams)).toBeUndefined();
+    link.searchParams.set("at", "2000");
+    expect(readJourneyRoute(link.searchParams)).toBeUndefined();
+  });
+
+  it("renders a compact timetable with expandable canonical calls and clear transfer times", () => {
+    render(journeyScreen());
+    expect(screen.getByRole("heading", { name: copy.detail })).toBeVisible();
+    expect(screen.getByText("Hrádek → Nový Brod, sídliště")).toBeVisible();
+    const timeline = screen.getByRole("list", {
+      name: messages.showcase.timeline,
+    });
+    expect(timeline).toHaveTextContent("Přestup · Nový Brod, nádraží");
+    expect(timeline).toHaveTextContent("Příjezd 08:23 · Odjezd 08:31");
+    expect(timeline).toHaveTextContent("Čekání na přestup 8 min");
+    expect(timeline).toHaveTextContent("Minimální doba na přestup 6 min");
+    const expandable = within(timeline).getAllByText("1 mezizastávka")[0];
+    const stop = within(timeline).getByText("Hrádek zastávka");
+    expect(stop).not.toBeVisible();
+    expandable.closest("details")!.open = true;
+    expect(stop).toBeVisible();
+    expect(timeline).toHaveTextContent("Příjezd 08:09");
+    expect(timeline).toHaveTextContent("Odjezd 08:10");
+    expect(
+      screen.getByRole("link", { name: copy.backResults }),
+    ).toHaveAttribute("href", journeyHref("/", query));
+  });
+
+  it("shows a direct journey without interchange content", () => {
+    const leg = detail.legs[0];
+    render(
+      journeyScreen(false, {
+        ...detail,
+        toStopId: leg.alighting.stopId,
+        legs: [leg],
+        transfers: [],
+        transferCount: 0,
+      }),
+    );
+    expect(screen.getByText(/47 min · Bez přestupu/)).toBeVisible();
+    expect(screen.queryByText(/Čekání na přestup/)).not.toBeInTheDocument();
   });
 });
 

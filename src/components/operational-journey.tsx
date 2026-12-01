@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Fragment } from "react";
 import { messages } from "../i18n";
 import { formatServiceDate, formatServiceMinute } from "../journeys/time";
@@ -69,15 +70,13 @@ function JourneyGraphic({ legs }: { legs: readonly JourneyLeg[] }) {
 export function ConnectionCard({
   connection,
   name,
-  selected,
-  onSelect,
+  href,
   id,
 }: {
   connection: JourneyConnection;
   name: StopName;
   id: string;
-  selected: boolean;
-  onSelect: () => void;
+  href: string;
 }) {
   const {
     departure,
@@ -89,12 +88,11 @@ export function ConnectionCard({
     legs,
   } = connection;
   return (
-    <button
-      type="button"
+    <Link
+      href={href}
+      prefetch={false}
       className="journey-card surface live-card"
       id={id}
-      aria-expanded={selected}
-      onClick={onSelect}
     >
       <span className="journey-card__header">
         <strong className="journey-times">
@@ -117,7 +115,7 @@ export function ConnectionCard({
         <Icon name="right" />
       </span>
       <span className="sr-only">{copy.showDetail}</span>
-    </button>
+    </Link>
   );
 }
 
@@ -138,7 +136,7 @@ function Call({
         intermediate ? "live-call live-call--intermediate" : "live-call"
       }
     >
-      <span>{stop}</span>
+      <span className="live-call__stop">{stop}</span>
       <span className="live-call__times">
         {arrival != null && (
           <span>
@@ -166,7 +164,12 @@ function Transfer({
     <li className="live-transfer">
       <Icon name="clock" />
       <div>
-        <strong>{name(change.stopId)}</strong>
+        <strong>Přestup · {name(change.stopId)}</strong>
+        <p className="transfer-times">
+          {copy.to} <b>{formatServiceMinute(change.arrival)}</b>
+          {" · "}
+          {copy.from} <b>{formatServiceMinute(change.departure)}</b>
+        </p>
         <p>
           {copy.wait} <b>{duration(change.waitMinutes)}</b>
         </p>
@@ -178,83 +181,116 @@ function Transfer({
   );
 }
 
+export function JourneySummary({
+  connection,
+}: {
+  connection: JourneyConnection;
+}) {
+  return (
+    <div className="journey-summary">
+      <p className="journey-summary__date">
+        {formatServiceDate(connection.serviceDate)}
+      </p>
+      <p className="journey-times">
+        <time
+          aria-label={
+            copy.from + " " + formatServiceMinute(connection.departure)
+          }
+        >
+          {formatServiceMinute(connection.departure)}
+        </time>
+        <span aria-hidden="true"> → </span>
+        <time
+          aria-label={copy.to + " " + formatServiceMinute(connection.arrival)}
+        >
+          {formatServiceMinute(connection.arrival)}
+        </time>
+      </p>
+      <p>
+        {duration(connection.durationMinutes)} ·{" "}
+        {transfers(connection.transferCount)}
+      </p>
+      <ul className="journey-summary__lines" aria-label="Linky" role="list">
+        {connection.legs.map((leg) => (
+          <li key={leg.tripId}>
+            <LineBadge leg={leg} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function intermediateLabel(count: number) {
+  if (count === 1) return "1 mezizastávka";
+  return count + (count <= 4 ? " mezizastávky" : " mezizastávek");
+}
+
 export function OperationalTimeline({
   connection,
   name,
+  collapseIntermediate = false,
 }: {
   connection: JourneyConnection;
   name: StopName;
+  collapseIntermediate?: boolean;
 }) {
   return (
-    <>
-      <div className="live-detail__intro operational-overview">
-        <p>
-          {formatServiceDate(connection.serviceDate)} ·{" "}
-          {name(connection.fromStopId)} → {name(connection.toStopId)}
-        </p>
-        <strong className="journey-times">
-          {formatServiceMinute(connection.departure)}{" "}
-          <span aria-hidden="true">→</span>{" "}
-          {formatServiceMinute(connection.arrival)}
-        </strong>
-        <JourneyGraphic legs={connection.legs} />
-        <dl className="overview-stats">
-          <div>
-            <dt>{copy.duration}</dt>
-            <dd>{duration(connection.durationMinutes)}</dd>
-          </div>
-          <div>
-            <dt>{messages.showcase.transfers}</dt>
-            <dd>{transfers(connection.transferCount)}</dd>
-          </div>
-        </dl>
-      </div>
-      <ol className="live-itinerary" aria-label={messages.showcase.timeline}>
-        {connection.legs.flatMap((leg, index) => {
-          const step = (
-            <li
-              key={leg.tripId}
-              className="live-leg"
-              data-mode={modeColor(leg.mode)}
-            >
-              <div className="live-leg__label">
-                <LineBadge leg={leg} />
-                <span>{copy[leg.mode]}</span>
-              </div>
-              <ol className="live-leg__calls">
-                <Call
-                  stop={name(leg.boarding.stopId)}
-                  departure={leg.boarding.departure}
-                />
-                {leg.intermediateStops.map((call) => (
-                  <Call
-                    key={call.id}
-                    stop={name(call.stopId)}
-                    arrival={call.arrival}
-                    departure={call.departure}
-                    intermediate
-                  />
-                ))}
-                <Call
-                  stop={name(leg.alighting.stopId)}
-                  arrival={leg.alighting.arrival}
-                />
-              </ol>
-            </li>
-          );
-          const change = connection.transfers[index];
-          return change
-            ? [
-                step,
-                <Transfer
-                  key={change.toTripId + "-transfer"}
-                  change={change}
-                  name={name}
-                />,
-              ]
-            : [step];
-        })}
-      </ol>
-    </>
+    <ol className="live-itinerary" aria-label={messages.showcase.timeline}>
+      {connection.legs.flatMap((leg, index) => {
+        const calls = leg.intermediateStops.map((call) => (
+          <Call
+            key={call.id}
+            stop={name(call.stopId)}
+            arrival={call.arrival}
+            departure={call.departure}
+            intermediate
+          />
+        ));
+        const step = (
+          <li
+            key={leg.tripId}
+            className="live-leg"
+            data-mode={modeColor(leg.mode)}
+          >
+            <div className="live-leg__label">
+              <LineBadge leg={leg} />
+              <span>{copy[leg.mode]}</span>
+            </div>
+            <ol className="live-leg__calls">
+              <Call
+                stop={name(leg.boarding.stopId)}
+                departure={leg.boarding.departure}
+              />
+              {collapseIntermediate && calls.length > 0 ? (
+                <li className="live-leg__intermediate">
+                  <details>
+                    <summary>{intermediateLabel(calls.length)}</summary>
+                    <ol>{calls}</ol>
+                  </details>
+                </li>
+              ) : (
+                calls
+              )}
+              <Call
+                stop={name(leg.alighting.stopId)}
+                arrival={leg.alighting.arrival}
+              />
+            </ol>
+          </li>
+        );
+        const change = connection.transfers[index];
+        return change
+          ? [
+              step,
+              <Transfer
+                key={change.toTripId + "-transfer"}
+                change={change}
+                name={name}
+              />,
+            ]
+          : [step];
+      })}
+    </ol>
   );
 }

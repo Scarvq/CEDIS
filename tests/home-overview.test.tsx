@@ -38,10 +38,9 @@ describe("home demo region and device history", () => {
     expect(
       screen.getByRole("heading", { name: "Demonstrační region CEDIS" }),
     ).toBeVisible();
-    expect(screen.getByRole("link", { name: "Mapa regionu" })).toHaveAttribute(
-      "href",
-      "/mapa",
-    );
+    expect(
+      screen.getByRole("link", { name: "Otevřít mapu regionu" }),
+    ).toHaveAttribute("href", "/mapa");
     expect(
       screen.queryByRole("heading", { name: "Nedávná hledání" }),
     ).toBeNull();

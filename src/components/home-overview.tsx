@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { messages } from "../i18n";
 import {
@@ -19,12 +20,18 @@ const lastUsed = new Intl.DateTimeFormat("cs-CZ", {
 });
 
 interface HomeOverviewProps {
+  readonly mapPreview?: ReactNode;
   readonly catalog?: StopCatalog;
   readonly recent: readonly RecentSearch[];
   readonly onReuse: (query: JourneySearchRequest) => void;
 }
 
-export function HomeOverview({ catalog, recent, onReuse }: HomeOverviewProps) {
+export function HomeOverview({
+  catalog,
+  recent,
+  onReuse,
+  mapPreview,
+}: HomeOverviewProps) {
   const names = new Map(catalog?.stops.map(({ id, name }) => [id, name]));
   const usable = catalog
     ? recent.filter(
@@ -66,10 +73,8 @@ export function HomeOverview({ catalog, recent, onReuse }: HomeOverviewProps) {
       )}
       <section className="home-region" aria-labelledby="home-region-heading">
         <h2 id="home-region-heading">Demonstrační region CEDIS</h2>
-        <p>
-          Prohlédněte si zastávky a linky na fiktivní mapě. Síť i jízdní řády
-          slouží k ukázce plánovače.
-        </p>
+        {mapPreview}
+        <p>Fiktivní síť a ukázkové jízdní řády.</p>
         {catalog && (
           <p className="home-region__count">
             <strong>{catalog.stops.length}</strong> zastávek
@@ -85,7 +90,7 @@ export function HomeOverview({ catalog, recent, onReuse }: HomeOverviewProps) {
         </ul>
         <Link className="map-action" href="/mapa" prefetch={false}>
           <Icon name="map" />
-          {messages.maps.title}
+          Otevřít mapu regionu
         </Link>
       </section>
     </aside>

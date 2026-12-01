@@ -1,6 +1,14 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  type FormEvent,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
 import {
@@ -35,19 +43,17 @@ import {
 } from "../journeys/recent";
 import { HomeOverview } from "./home-overview";
 import { Icon } from "./icon";
-import {
-  ConnectionCard,
-  ModeIcon,
-  modeColor,
-  OperationalTimeline,
-} from "./operational-journey";
+import { ConnectionCard, ModeIcon, modeColor } from "./operational-journey";
 import { type StopSelection, StopCombobox } from "./stop-combobox";
-import { TransportMap } from "./transport-map";
-import { JourneySheet } from "./journey-sheet";
+import {
+  detailPath,
+  journeyHref,
+  readJourneyRoute,
+} from "../journeys/route-state";
 
 const copy = messages.operational;
 type FieldErrors = Partial<Record<SearchField, string>>;
-type View = "form" | "results" | "detail" | "map";
+type View = "form" | "results";
 type Outcome =
   | { kind: "idle" }
   | { kind: "loading"; query: JourneySearchRequest }
@@ -87,7 +93,20 @@ function parseDate(value: string) {
     : "";
 }
 
-export function JourneyPlanner() {
+function PlannerLocation({ onChange }: { onChange: (params: string) => void }) {
+  const params = useSearchParams()?.toString() ?? "";
+  const sync = useEffectEvent(onChange);
+  useEffect(() => {
+    sync(params);
+  }, [params]);
+  return null;
+}
+
+export function JourneyPlanner({
+  mapPreview,
+}: {
+  mapPreview?: React.ReactNode;
+}) {
   const [catalog, setCatalog] = useState<StopCatalog>();
   const [recent, setRecent] = useState<RecentSearch[]>([]);
   const [catalogError, setCatalogError] = useState(false);
@@ -103,11 +122,9 @@ export function JourneyPlanner() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [view, setView] = useState<View>("form");
   const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
-  const [selected, setSelected] = useState<JourneyConnection>();
-  const [mapReady, setMapReady] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ id: string }>();
   const searchRequest = useRef<AbortController | null>(null);
-  const resultOpener = useRef<string | undefined>(undefined);
+  const lastLocation = useRef("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -118,10 +135,27 @@ export function JourneyPlanner() {
         if (!controller.signal.aborted) {
           setCatalog(body);
           setRecent(readRecentSearches());
-          const now = pragueDeparture(new Date());
+          const instant = new Date();
+          const now = pragueDeparture(instant);
+          const minute = parseDepartureTime(now.time);
+          const fallback =
+            minute < operatingStart
+              ? { ...now, time: formatServiceMinute(operatingStart) }
+              : minute > operatingEnd
+                ? {
+                    ...pragueDeparture(instant, 1440 - minute + operatingStart),
+                    time: formatServiceMinute(operatingStart),
+                  }
+                : now;
+          const departureDate =
+            fallback.date > body.calendar.endDate
+              ? body.calendar.endDate
+              : fallback.date < body.calendar.startDate
+                ? body.calendar.startDate
+                : fallback.date;
           setDeparture((current) => ({
-            date: current.date || displayDate(now.date),
-            time: current.time || now.time,
+            date: current.date || displayDate(departureDate),
+            time: current.time || fallback.time,
           }));
         }
       })
@@ -139,14 +173,37 @@ export function JourneyPlanner() {
     if (!focusTarget) return;
     const target = document.getElementById(focusTarget.id);
     if (target) {
-      const disclosure = target.closest("details");
-      if (disclosure) disclosure.open = true;
+      for (
+        let disclosure = target.closest("details");
+        disclosure;
+        disclosure = disclosure.parentElement?.closest("details") ?? null
+      )
+        disclosure.open = true;
       if (target.matches("h2")) {
         target.dataset.pointerFocus = String(pointerInput.current);
       }
       target.focus();
     }
   }, [focusTarget]);
+
+  function syncLocation(params: string, catalog: StopCatalog) {
+    if (params === lastLocation.current) return;
+    lastLocation.current = params;
+    cancelSearch();
+    const restored = readJourneyRoute(new URLSearchParams(params));
+    if (restored && !restored.id) {
+      applyQuery(restored.query, catalog);
+      void run(restored.query, false);
+    } else {
+      setOutcome({ kind: "idle" });
+      setView("form");
+    }
+  }
+
+  function replaceLocation(href: string) {
+    lastLocation.current = href.split("?")[1] ?? "";
+    history.replaceState(null, "", href);
+  }
 
   function cancelSearch() {
     searchRequest.current?.abort();
@@ -158,7 +215,6 @@ export function JourneyPlanner() {
       cancelSearch();
       setOutcome({ kind: "idle" });
     }
-    setSelected(undefined);
     setView("form");
     setErrors((current) => ({
       ...current,
@@ -168,11 +224,11 @@ export function JourneyPlanner() {
   }
 
   function showForm() {
+    if (location.search) replaceLocation("/");
     if (searchRequest.current) {
       cancelSearch();
       setOutcome({ kind: "idle" });
     }
-    setSelected(undefined);
     setView("form");
     setFocusTarget({ id: fieldIds.fromStopId });
   }
@@ -202,11 +258,10 @@ export function JourneyPlanner() {
       }));
   }
 
-  async function run(query: JourneySearchRequest) {
+  async function run(query: JourneySearchRequest, userInitiated = true) {
     if (searchRequest.current) return;
     const request = new AbortController();
     searchRequest.current = request;
-    setSelected(undefined);
     setErrors({});
     setOutcome({ kind: "loading", query });
     setView("results");
@@ -238,14 +293,13 @@ export function JourneyPlanner() {
       const body: unknown = await response.json();
       if (searchRequest.current !== request) return;
       if (response.ok && isSearchSuccess(body)) {
-        const stored = readRecentSearches();
-        const next = addRecentSearch(
-          stored.length ? stored : recent,
-          query,
-          Date.now(),
-        );
-        writeRecentSearches(next);
-        setRecent(next);
+        if (userInitiated) {
+          const stored = readRecentSearches();
+          const next = addRecentSearch(stored.length ? stored : recent, query);
+          writeRecentSearches(next);
+          setRecent(next);
+          replaceLocation(journeyHref("/", query));
+        }
         setOutcome({ kind: "success", query, connections: body.connections });
       } else {
         reject(response.ok ? undefined : readApiFailure(body));
@@ -257,9 +311,9 @@ export function JourneyPlanner() {
     }
   }
 
-  function reuse(query: JourneySearchRequest) {
-    const from = catalog?.stops.find(({ id }) => id === query.fromStopId);
-    const to = catalog?.stops.find(({ id }) => id === query.toStopId);
+  function applyQuery(query: JourneySearchRequest, available: StopCatalog) {
+    const from = available.stops.find(({ id }) => id === query.fromStopId);
+    const to = available.stops.find(({ id }) => id === query.toStopId);
     if (!from || !to) return;
     setOrigin({ text: from.name, stop: from });
     setDestination({ text: to.name, stop: to });
@@ -273,6 +327,11 @@ export function JourneyPlanner() {
     previousTransferLimit.current = transfers || maxPlannerTransfers;
     setMaxResults(query.maxResults ?? 5);
     setErrors({});
+  }
+
+  function reuse(query: JourneySearchRequest) {
+    if (!catalog) return;
+    applyQuery(query, catalog);
     setFocusTarget({ id: fieldIds.fromStopId });
   }
 
@@ -342,7 +401,6 @@ export function JourneyPlanner() {
       className="live-workspace"
       data-view={view}
       data-state={outcome.kind}
-      data-detail={selected ? "open" : undefined}
       onPointerDownCapture={() => {
         pointerInput.current = true;
       }}
@@ -350,6 +408,13 @@ export function JourneyPlanner() {
         pointerInput.current = false;
       }}
     >
+      {catalog && (
+        <Suspense fallback={null}>
+          <PlannerLocation
+            onChange={(params) => syncLocation(params, catalog)}
+          />
+        </Suspense>
+      )}
       <p className="sr-only" role="status">
         {searchStatus}
       </p>
@@ -358,7 +423,6 @@ export function JourneyPlanner() {
           {copy.form}
         </h2>
         <form className="search-panel" noValidate onSubmit={submit}>
-          <p className="desktop-planner-note">{copy.desktopIntro}</p>
           <div className="stop-fields">
             <div className="stop-fields__track" aria-hidden="true">
               <i />
@@ -402,7 +466,7 @@ export function JourneyPlanner() {
               <Icon name="swap" />
             </button>
           </div>
-          <p id="planner-stop-hint" className="live-hint">
+          <p id="planner-stop-hint" className="sr-only">
             {copy.stopHint}
           </p>
           {catalogError ? (
@@ -426,182 +490,234 @@ export function JourneyPlanner() {
               </p>
             )
           )}
-          <div className="live-schedule">
-            <div className="live-field">
-              <label htmlFor={fieldIds.serviceDate}>
-                {messages.planner.departureDate}
-              </label>
-              <div className="live-date-control">
-                <input
-                  id={fieldIds.serviceDate}
-                  type="text"
-                  inputMode="text"
-                  placeholder="DD. MM. RRRR"
-                  value={departure.date}
-                  aria-invalid={errors.serviceDate ? true : undefined}
-                  aria-describedby={errorId("serviceDate")}
-                  onChange={({ currentTarget }) => {
-                    const date = currentTarget.value;
-                    change("serviceDate");
-                    setDeparture({ ...departure, date: displayDate(date) });
-                  }}
-                  onBlur={() => {
-                    const date = parseDate(departure.date);
-                    if (validServiceDate(date))
-                      setDeparture((current) => ({
-                        ...current,
-                        date: displayDate(date),
-                      }));
-                  }}
-                />
-                <details className="live-native-picker">
-                  <summary aria-label="Vybrat datum v kalendáři">
-                    <Icon name="calendar" />
-                  </summary>
-                  <div className="live-native-picker__panel">
-                    <label htmlFor="planner-date-picker">
-                      Vybrat datum v kalendáři
+          <div className="search-disclosures">
+            <details className="search-disclosure search-disclosure--departure">
+              <summary>
+                <Icon name="calendar" />
+                <span>
+                  <span className="sr-only">Datum a čas odjezdu </span>
+                  {departure.date && departure.time
+                    ? departure.date + " · " + departure.time
+                    : "Datum a čas odjezdu"}
+                </span>
+                <Icon name="down" />
+              </summary>
+              <div className="search-disclosure__body">
+                <div className="live-schedule">
+                  <div className="live-field">
+                    <label htmlFor={fieldIds.serviceDate}>
+                      {messages.planner.departureDate}
                     </label>
-                    <input
-                      id="planner-date-picker"
-                      type="date"
-                      value={parseDate(departure.date)}
-                      min={catalog?.calendar.startDate}
-                      max={catalog?.calendar.endDate}
-                      onChange={({ currentTarget }) => {
-                        const date = currentTarget.value;
-                        change("serviceDate");
-                        setDeparture({ ...departure, date: displayDate(date) });
-                      }}
-                    />
+                    <div className="live-date-control">
+                      <input
+                        id={fieldIds.serviceDate}
+                        type="text"
+                        inputMode="text"
+                        placeholder="DD. MM. RRRR"
+                        value={departure.date}
+                        aria-invalid={errors.serviceDate ? true : undefined}
+                        aria-describedby={errorId("serviceDate")}
+                        onChange={({ currentTarget }) => {
+                          const date = currentTarget.value;
+                          change("serviceDate");
+                          setDeparture({
+                            ...departure,
+                            date: displayDate(date),
+                          });
+                        }}
+                        onBlur={() => {
+                          const date = parseDate(departure.date);
+                          if (validServiceDate(date))
+                            setDeparture((current) => ({
+                              ...current,
+                              date: displayDate(date),
+                            }));
+                        }}
+                      />
+                      <details className="live-native-picker">
+                        <summary aria-label="Vybrat datum v kalendáři">
+                          <Icon name="calendar" />
+                        </summary>
+                        <div className="live-native-picker__panel">
+                          <label htmlFor="planner-date-picker">
+                            Vybrat datum v kalendáři
+                          </label>
+                          <input
+                            id="planner-date-picker"
+                            type="date"
+                            value={parseDate(departure.date)}
+                            min={catalog?.calendar.startDate}
+                            max={catalog?.calendar.endDate}
+                            onChange={({ currentTarget }) => {
+                              const date = currentTarget.value;
+                              change("serviceDate");
+                              setDeparture({
+                                ...departure,
+                                date: displayDate(date),
+                              });
+                            }}
+                          />
+                        </div>
+                      </details>
+                    </div>
+                    {fieldError("serviceDate")}
+                    {errors.serviceDate === copy.errors.INVALID_SERVICE_DATE &&
+                      catalog && (
+                        <p className="live-hint">
+                          {formatServiceDate(catalog.calendar.startDate)} –{" "}
+                          {formatServiceDate(catalog.calendar.endDate)}
+                        </p>
+                      )}
                   </div>
-                </details>
-              </div>
-              {fieldError("serviceDate")}
-              {errors.serviceDate === copy.errors.INVALID_SERVICE_DATE &&
-                catalog && (
-                  <p className="live-hint">
-                    {formatServiceDate(catalog.calendar.startDate)} –{" "}
-                    {formatServiceDate(catalog.calendar.endDate)}
-                  </p>
-                )}
-            </div>
-            <div className="live-field">
-              <label htmlFor={fieldIds.departureFromMinutes}>
-                {messages.planner.departureTime}
-              </label>
-              <div className="live-date-control">
-                <input
-                  id={fieldIds.departureFromMinutes}
-                  type="text"
-                  inputMode="text"
-                  placeholder="HH:MM"
-                  value={departure.time}
-                  aria-invalid={errors.departureFromMinutes ? true : undefined}
-                  aria-describedby={[
-                    "planner-timezone",
-                    errorId("departureFromMinutes"),
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onChange={({ currentTarget }) => {
-                    const time = currentTarget.value;
-                    change("departureFromMinutes");
-                    setDeparture({ ...departure, time });
-                  }}
-                />
-                <details className="live-native-picker">
-                  <summary aria-label="Vybrat čas">
-                    <Icon name="clock" />
-                  </summary>
-                  <div className="live-native-picker__panel">
-                    <label htmlFor="planner-time-picker">Vybrat čas</label>
-                    <input
-                      id="planner-time-picker"
-                      type="time"
-                      value={
-                        Number.isFinite(parseDepartureTime(departure.time))
-                          ? departure.time
-                          : ""
-                      }
-                      min={formatServiceMinute(operatingStart)}
-                      max={formatServiceMinute(operatingEnd)}
-                      onChange={({ currentTarget }) => {
-                        const time = currentTarget.value;
-                        change("departureFromMinutes");
-                        setDeparture({ ...departure, time });
-                      }}
-                    />
+                  <div className="live-field">
+                    <label htmlFor={fieldIds.departureFromMinutes}>
+                      {messages.planner.departureTime}
+                    </label>
+                    <div className="live-date-control">
+                      <input
+                        id={fieldIds.departureFromMinutes}
+                        type="text"
+                        inputMode="text"
+                        placeholder="HH:MM"
+                        value={departure.time}
+                        aria-invalid={
+                          errors.departureFromMinutes ? true : undefined
+                        }
+                        aria-describedby={[
+                          "planner-timezone",
+                          errorId("departureFromMinutes"),
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
+                        onChange={({ currentTarget }) => {
+                          const time = currentTarget.value;
+                          change("departureFromMinutes");
+                          setDeparture({ ...departure, time });
+                        }}
+                      />
+                      <details className="live-native-picker">
+                        <summary aria-label="Vybrat čas">
+                          <Icon name="clock" />
+                        </summary>
+                        <div className="live-native-picker__panel">
+                          <label htmlFor="planner-time-picker">
+                            Vybrat čas
+                          </label>
+                          <input
+                            id="planner-time-picker"
+                            type="time"
+                            value={
+                              Number.isFinite(
+                                parseDepartureTime(departure.time),
+                              )
+                                ? departure.time
+                                : ""
+                            }
+                            min={formatServiceMinute(operatingStart)}
+                            max={formatServiceMinute(operatingEnd)}
+                            onChange={({ currentTarget }) => {
+                              const time = currentTarget.value;
+                              change("departureFromMinutes");
+                              setDeparture({ ...departure, time });
+                            }}
+                          />
+                        </div>
+                      </details>
+                    </div>
+                    {fieldError("departureFromMinutes")}
                   </div>
-                </details>
+                </div>
+                <p className="live-hint" id="planner-timezone">
+                  <Icon name="clock" />
+                  {copy.timeZone}
+                </p>
+                <div className="live-quick">
+                  {[
+                    { offset: 0, label: copy.now },
+                    { offset: 15, label: copy.plus15 },
+                    { offset: 60, label: copy.plus60 },
+                  ].map(({ offset, label }) => (
+                    <button
+                      key={offset}
+                      type="button"
+                      onClick={() => chooseQuickTime(offset)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              {fieldError("departureFromMinutes")}
-            </div>
-          </div>
-          <p className="live-hint" id="planner-timezone">
-            <Icon name="clock" />
-            {copy.timeZone}
-          </p>
-          <div className="live-quick">
-            {[
-              { offset: 0, label: copy.now },
-              { offset: 15, label: copy.plus15 },
-              { offset: 60, label: copy.plus60 },
-            ].map(({ offset, label }) => (
-              <button
-                key={offset}
-                type="button"
-                onClick={() => chooseQuickTime(offset)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <fieldset
-            className="journey-mode-picker"
-            aria-describedby={errorId("allowedModes")}
-          >
-            <legend>{copy.modes}</legend>
-            <div className="journey-mode-picker__choices">
-              <button
-                type="button"
-                className="journey-filter"
-                aria-pressed={modes.length === plannerModes.length}
-                onClick={() => {
-                  change("allowedModes");
-                  setModes(plannerModes);
-                }}
-              >
-                {copy.allModes}
-              </button>
-              {plannerModes.map((mode) => (
-                <label
-                  key={mode}
-                  className="journey-filter journey-filter--mode"
-                  data-mode={modeColor(mode)}
+            </details>
+            <details className="search-disclosure search-disclosure--modes">
+              <summary>
+                <span>
+                  Doprava:{" "}
+                  <strong>
+                    {modes.length === plannerModes.length
+                      ? copy.allModes
+                      : modes.map((mode) => copy[mode]).join(", ") ||
+                        "Nevybráno"}
+                  </strong>
+                </span>
+                <Icon name="down" />
+              </summary>
+              <div className="search-disclosure__body">
+                <fieldset
+                  className="journey-mode-picker"
+                  aria-describedby={errorId("allowedModes")}
                 >
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    id={"planner-mode-" + mode}
-                    checked={modes.includes(mode)}
-                    aria-invalid={errors.allowedModes ? true : undefined}
-                    onChange={({ currentTarget }) => {
-                      change("allowedModes");
-                      setModes(
-                        currentTarget.checked
-                          ? [...modes, mode]
-                          : modes.filter((item) => item !== mode),
-                      );
-                    }}
-                  />
-                  <ModeIcon mode={mode} />
-                  <span>{copy[mode]}</span>
-                </label>
-              ))}
-            </div>
-            {fieldError("allowedModes")}
-          </fieldset>
+                  <legend>{copy.modes}</legend>
+                  <div className="journey-mode-picker__choices">
+                    <button
+                      type="button"
+                      className="journey-filter"
+                      aria-pressed={modes.length === plannerModes.length}
+                      onClick={() => {
+                        change("allowedModes");
+                        setModes(plannerModes);
+                      }}
+                    >
+                      {copy.allModes}
+                    </button>
+                    {plannerModes.map((mode) => (
+                      <label
+                        key={mode}
+                        className="journey-filter journey-filter--mode"
+                        data-mode={modeColor(mode)}
+                      >
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          id={"planner-mode-" + mode}
+                          checked={modes.includes(mode)}
+                          aria-invalid={errors.allowedModes ? true : undefined}
+                          onChange={({ currentTarget }) => {
+                            change("allowedModes");
+                            setModes(
+                              currentTarget.checked
+                                ? [...modes, mode]
+                                : modes.filter((item) => item !== mode),
+                            );
+                          }}
+                        />
+                        <ModeIcon mode={mode} />
+                        <span>{copy[mode]}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {fieldError("allowedModes")}
+                </fieldset>
+              </div>
+            </details>
+          </div>
+          <button
+            className="primary-button primary-button--disabled live-submit"
+            type="submit"
+            disabled={!catalog || outcome.kind === "loading"}
+          >
+            <Icon name="search" />
+            {copy.submit}
+          </button>
           <details className="live-options">
             <summary>
               <Icon name="sliders" />
@@ -663,19 +779,16 @@ export function JourneyPlanner() {
               </div>
             </div>
           </details>
-          <button
-            className="primary-button primary-button--disabled live-submit"
-            type="submit"
-            disabled={!catalog || outcome.kind === "loading"}
-          >
-            <Icon name="search" />
-            {copy.submit}
-          </button>
         </form>
       </section>
 
       {outcome.kind === "idle" && (
-        <HomeOverview catalog={catalog} recent={recent} onReuse={reuse} />
+        <HomeOverview
+          catalog={catalog}
+          recent={recent}
+          onReuse={reuse}
+          mapPreview={mapPreview}
+        />
       )}
 
       <section
@@ -749,24 +862,11 @@ export function JourneyPlanner() {
                         connection={connection}
                         id={"planner-connection-" + index}
                         name={stopName}
-                        selected={connection.id === selected?.id}
-                        onSelect={() => {
-                          setSelected(connection);
-                          resultOpener.current = "planner-connection-" + index;
-                          const next = view === "map" ? "map" : "detail";
-                          if (
-                            next === "detail" &&
-                            selected?.id !== connection.id
-                          )
-                            setMapReady(false);
-                          setView(next);
-                          setFocusTarget({
-                            id:
-                              next === "map"
-                                ? "planner-map-heading"
-                                : "planner-detail-heading",
-                          });
-                        }}
+                        href={journeyHref(
+                          detailPath,
+                          outcome.query,
+                          connection.id,
+                        )}
                       />
                     </li>
                   ))}
@@ -783,88 +883,6 @@ export function JourneyPlanner() {
             ))}
         </div>
       </section>
-
-      {selected && (
-        <section
-          className={
-            view === "map"
-              ? "surface live-detail live-detail--map"
-              : "surface live-detail"
-          }
-          aria-labelledby={
-            view === "map" ? "planner-map-heading" : "planner-detail-heading"
-          }
-        >
-          {view === "map" ? (
-            <>
-              <button
-                type="button"
-                className="live-link live-detail__back"
-                onClick={() => {
-                  setView("detail");
-                  setFocusTarget({ id: "planner-detail-heading" });
-                }}
-              >
-                <Icon name="left" />
-                {messages.maps.backDetail}
-              </button>
-              <h2 id="planner-map-heading" tabIndex={-1}>
-                {messages.maps.journey}
-              </h2>
-              <p className="live-map-endpoints">
-                {stopName(selected.fromStopId)} → {stopName(selected.toStopId)}
-              </p>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="live-link live-detail__back"
-                aria-label={copy.backResults}
-                onClick={() => {
-                  setSelected(undefined);
-                  setView("results");
-                  setFocusTarget({
-                    id: resultOpener.current ?? "planner-results-heading",
-                  });
-                }}
-              >
-                <Icon name="left" />
-                <span>{copy.backResults}</span>
-              </button>
-              <h2 id="planner-detail-heading" tabIndex={-1}>
-                {copy.detail}
-              </h2>
-              <button
-                type="button"
-                className="map-action live-map-open"
-                onClick={() => {
-                  setView("map");
-                  setFocusTarget({ id: "planner-map-heading" });
-                }}
-              >
-                <Icon name="map" />
-                {messages.maps.open}
-              </button>
-              <OperationalTimeline connection={selected} name={stopName} />
-            </>
-          )}
-          {(view === "map" || mapReady) && (
-            <div hidden={view !== "map"}>
-              <TransportMap
-                connection={selected}
-                name={stopName}
-                onReady={setMapReady}
-                journeySheet={
-                  view === "map" ? (
-                    <JourneySheet connection={selected} name={stopName} />
-                  ) : undefined
-                }
-              />
-            </div>
-          )}
-        </section>
-      )}
     </div>
   );
 }

@@ -74,7 +74,7 @@ export function readRecentSearches(): RecentSearch[] {
 export function addRecentSearch(
   records: readonly RecentSearch[],
   query: JourneySearchRequest,
-  usedAt: number,
+  usedAt = Date.now(),
 ): RecentSearch[] {
   return [
     { query, usedAt },

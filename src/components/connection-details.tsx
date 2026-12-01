@@ -1,0 +1,92 @@
+import Link from "next/link";
+import { messages } from "../i18n";
+import {
+  detailPath,
+  journeyHref,
+  journeyMapPath,
+} from "../journeys/route-state";
+import type { JourneySearchRequest, PlannerStop } from "../journeys/contract";
+import type { JourneyConnection } from "../search/types";
+import type { StopId } from "../transport/model";
+import { Icon } from "./icon";
+import { JourneyMapContent } from "./journey-map-content";
+import { JourneySummary, OperationalTimeline } from "./operational-journey";
+
+interface ConnectionDetailsProps {
+  readonly connection: JourneyConnection;
+  readonly stops: readonly PlannerStop[];
+  readonly query: JourneySearchRequest;
+  readonly map?: boolean;
+}
+
+export function ConnectionDetails({
+  connection,
+  stops,
+  query,
+  map = false,
+}: ConnectionDetailsProps) {
+  const names = new Map(stops.map(({ id, name }) => [id, name]));
+  const name = (id: StopId) => names.get(id) ?? id;
+  const endpoints =
+    name(connection.fromStopId) + " → " + name(connection.toStopId);
+  const title = map ? messages.maps.journey : messages.operational.detail;
+  return (
+    <article
+      className={
+        map ? "connection-page connection-page--map" : "connection-page"
+      }
+    >
+      <header className="connection-page__header">
+        <Link
+          className="live-link connection-page__back"
+          href={
+            map
+              ? journeyHref(detailPath, query, connection.id)
+              : journeyHref("/", query)
+          }
+          prefetch={false}
+        >
+          <Icon name="left" />
+          {map ? messages.maps.backDetail : messages.operational.backResults}
+        </Link>
+        <h1 id="hlavni-obsah" tabIndex={-1}>
+          {title}
+        </h1>
+        <p className="connection-page__endpoints">{endpoints}</p>
+      </header>
+      {map ? (
+        <div className="live-detail--map">
+          <JourneyMapContent connection={connection} stops={stops} />
+        </div>
+      ) : (
+        <div className="connection-page__layout">
+          <section
+            aria-label="Přehled spojení"
+            className="connection-page__summary"
+          >
+            <JourneySummary connection={connection} />
+            <Link
+              className="map-action"
+              href={journeyHref(journeyMapPath, query, connection.id)}
+              prefetch={false}
+            >
+              <Icon name="map" />
+              {messages.maps.open}
+            </Link>
+          </section>
+          <section
+            aria-labelledby="connection-itinerary-heading"
+            className="connection-page__itinerary"
+          >
+            <h2 id="connection-itinerary-heading">Průběh spojení</h2>
+            <OperationalTimeline
+              connection={connection}
+              name={name}
+              collapseIntermediate
+            />
+          </section>
+        </div>
+      )}
+    </article>
+  );
+}
