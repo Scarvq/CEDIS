@@ -40,6 +40,10 @@
   --color-warning-ink: light-dark(#684813, #f5d89d);
   --color-warning-line: light-dark(#e6d1a4, #665338);
   --color-search-top: var(--color-raised);
+  --color-search-surface: light-dark(var(--color-surface), #111a26);
+  --color-search-inset: light-dark(#f3f5f8, #0e1722);
+  --color-search-raised: light-dark(var(--color-raised), #182434);
+  --color-search-line: light-dark(var(--color-line), #2d3b4c);
   --color-train: light-dark(#384bb5, #8fa2ff);
   --color-train-soft: light-dark(#e6eafa, #232e4d);
   --color-bus: light-dark(#865300, #ffb850);

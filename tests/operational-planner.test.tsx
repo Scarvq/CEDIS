@@ -317,10 +317,10 @@ describe("operational planner", () => {
     expect(destination()).toHaveValue("Hrádek");
     fireEvent.click(screen.getByText(copy.options));
     fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
-    fireEvent.click(screen.getByRole("button", { name: copy.direct }));
+    fireEvent.click(screen.getByRole("switch", { name: copy.direct }));
     expect(screen.getByLabelText(copy.transfers)).toHaveValue("0");
-    expect(screen.getByRole("button", { name: copy.direct })).toHaveAttribute(
-      "aria-pressed",
+    expect(screen.getByRole("switch", { name: copy.direct })).toHaveAttribute(
+      "aria-checked",
       "true",
     );
     fireEvent.change(screen.getByLabelText(copy.limit), {
@@ -378,13 +378,19 @@ describe("operational planner", () => {
 
     fireEvent.click(screen.getByText(copy.options));
     const limit = screen.getByLabelText(copy.transfers);
-    const direct = screen.getByRole("button", { name: copy.direct });
+    const direct = screen.getByRole("switch", { name: copy.direct });
     fireEvent.change(limit, { target: { value: "1" } });
-    fireEvent.click(direct);
+    expect(direct).not.toBeChecked();
+    fireEvent.click(within(direct).getByText(copy.direct));
+    expect(direct).toBeChecked();
     expect(limit).toHaveValue("0");
     fireEvent.click(direct);
     expect(limit).toHaveValue("1");
-    expect(direct).toHaveAttribute("aria-pressed", "false");
+    expect(direct).not.toBeChecked();
+    fireEvent.change(limit, { target: { value: "0" } });
+    expect(direct).toBeChecked();
+    fireEvent.click(direct);
+    expect(limit).toHaveValue("1");
   });
 
   it("sends Czech date and time text as normalized service values", async () => {

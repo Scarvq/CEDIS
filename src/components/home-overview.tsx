@@ -54,7 +54,8 @@ export function HomeOverview({
                 <button type="button" onClick={() => onReuse(query)}>
                   <span className="home-recent__copy">
                     <strong>
-                      {names.get(query.fromStopId)} →{" "}
+                      {names.get(query.fromStopId)}{" "}
+                      <span className="home-recent__direction">→</span>{" "}
                       {names.get(query.toStopId)}
                     </strong>
                     <span>

@@ -251,9 +251,6 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
-.journey-filter--direct {
-  margin-block-start: var(--space-3);
-}
 .journey-filter svg {
   flex: none;
   inline-size: 1rem;
