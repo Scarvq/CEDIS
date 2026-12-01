@@ -79,11 +79,7 @@ export function ConnectionDetails({
             className="connection-page__itinerary"
           >
             <h2 id="connection-itinerary-heading">Průběh spojení</h2>
-            <OperationalTimeline
-              connection={connection}
-              name={name}
-              collapseIntermediate
-            />
+            <OperationalTimeline connection={connection} name={name} story />
           </section>
         </div>
       )}

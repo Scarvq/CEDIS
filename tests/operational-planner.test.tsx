@@ -151,11 +151,10 @@ function journeyScreen(map = false, connection = detail) {
   );
 }
 
-function disclose(section: "departure" | "modes") {
-  const panel = document.querySelector<HTMLDetailsElement>(
-    ".search-disclosure--" + section,
-  );
-  if (!panel) throw new Error("Missing " + section + " disclosure");
+function openDeparture() {
+  const panel =
+    document.querySelector<HTMLDetailsElement>(".search-disclosure");
+  if (!panel) throw new Error("Missing departure disclosure");
   panel.open = true;
 }
 
@@ -214,11 +213,22 @@ afterEach(() => {
 });
 
 describe("operational planner", () => {
-  it("keeps secondary controls closed and searches using the visible defaults", async () => {
+  it("keeps secondary controls closed and searches with all visible modes by default", async () => {
     await renderPlanner();
     expect(
       document.querySelectorAll(".search-disclosures details[open]"),
     ).toHaveLength(0);
+    const modeGroup = screen.getByRole("group", { name: copy.modes });
+    expect(
+      within(modeGroup).getByRole("button", { name: copy.allModes }),
+    ).toHaveAttribute("aria-pressed", "true");
+    for (const mode of [copy.rail, copy.bus, copy.tram]) {
+      const modeControl = within(modeGroup).getByRole("checkbox", {
+        name: mode,
+      });
+      expect(modeControl).toBeVisible();
+      expect(modeControl).toBeChecked();
+    }
     expect(document.querySelector(".live-options")).not.toHaveAttribute("open");
     select(origin(), "hrad", "Hrádek");
     select(destination(), "sidliste", "Nový Brod, sídliště");
@@ -306,7 +316,6 @@ describe("operational planner", () => {
     expect(origin()).toHaveValue("Nový Brod, sídliště");
     expect(destination()).toHaveValue("Hrádek");
     fireEvent.click(screen.getByText(copy.options));
-    disclose("modes");
     fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
     fireEvent.click(screen.getByRole("button", { name: copy.direct }));
     expect(screen.getByLabelText(copy.transfers)).toHaveValue("0");
@@ -331,10 +340,27 @@ describe("operational planner", () => {
     });
   });
 
+  it("submits a single visible mode and keeps the advanced controls collapsed", async () => {
+    await renderPlanner();
+    fillValidQuery();
+    fireEvent.click(screen.getByRole("checkbox", { name: copy.rail }));
+    fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
+    expect(screen.getByRole("checkbox", { name: copy.tram })).toBeChecked();
+    expect(screen.getByRole("button", { name: copy.allModes })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(document.querySelector(".live-options")).not.toHaveAttribute("open");
+    fireEvent.click(submit());
+    await screen.findByRole("link", { name: /Detail spojení/ });
+    expect(JSON.parse(searchCalls()[0][1]?.body as string)).toMatchObject({
+      allowedModes: ["tram"],
+    });
+  });
+
   it("restores every supported mode and the previous transfer limit", async () => {
     await renderPlanner();
     fillValidQuery();
-    disclose("modes");
     const all = screen.getByRole("button", { name: copy.allModes });
     const rail = screen.getByRole("checkbox", { name: copy.rail });
     const bus = screen.getByRole("checkbox", { name: copy.bus });
@@ -406,7 +432,7 @@ describe("operational planner", () => {
 
   it("uses 24-hour Prague time for quick actions and keeps the requested time outside the window", async () => {
     await renderPlanner();
-    disclose("departure");
+    openDeparture();
     expect(time()).toHaveValue("08:40");
     fireEvent.click(screen.getByRole("button", { name: copy.now }));
     expect(time()).toHaveValue("08:40");
@@ -436,7 +462,6 @@ describe("operational planner", () => {
     fillValidQuery();
     fireEvent.change(date(), { target: { value: "2027-01-01" } });
     fireEvent.click(screen.getByText(copy.options));
-    disclose("modes");
     for (const mode of [copy.rail, copy.bus, copy.tram])
       fireEvent.click(screen.getByRole("checkbox", { name: mode }));
     fireEvent.click(submit());
@@ -944,10 +969,27 @@ describe("release response and focus recovery", () => {
     const timeline = screen.getByRole("list", {
       name: messages.showcase.timeline,
     });
-    expect(timeline).toHaveTextContent("Přestup · Nový Brod, nádraží");
-    expect(timeline).toHaveTextContent("Příjezd 08:23 · Odjezd 08:31");
-    expect(timeline).toHaveTextContent("Čekání na přestup 8 min");
-    expect(timeline).toHaveTextContent("Minimální doba na přestup 6 min");
+    const [first, transfer, second] = [...timeline.children] as HTMLElement[];
+    expect(first).toHaveClass("journey-story__leg");
+    expect(first.children[0]).toHaveTextContent(/08:00.*Hrádek.*R-101/);
+    expect(first.lastElementChild).toHaveTextContent(
+      /08:23.*Nový Brod, nádraží/,
+    );
+    expect(
+      within(transfer).getByRole("heading", {
+        name: "Přestup Nový Brod, nádraží",
+      }),
+    ).toBeVisible();
+    expect(transfer).toHaveTextContent("8 min čekání");
+    expect(transfer).toHaveTextContent("Další odjezd 08:31");
+    expect(transfer).toHaveTextContent("Minimální doba na přestup 6 min");
+    expect(second).toHaveClass("journey-story__leg");
+    expect(second.children[0]).toHaveTextContent(
+      /08:31.*Nový Brod, nádraží.*T-1/,
+    );
+    expect(second.lastElementChild).toHaveTextContent(
+      /08:47.*Nový Brod, sídliště/,
+    );
     const expandable = within(timeline).getAllByText("1 mezizastávka")[0];
     const stop = within(timeline).getByText("Hrádek zastávka");
     expect(stop).not.toBeVisible();
@@ -972,7 +1014,14 @@ describe("release response and focus recovery", () => {
       }),
     );
     expect(screen.getByText(/47 min · Bez přestupu/)).toBeVisible();
-    expect(screen.queryByText(/Čekání na přestup/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Další odjezd/)).not.toBeInTheDocument();
+    const timeline = screen.getByRole("list", {
+      name: messages.showcase.timeline,
+    });
+    expect(timeline.children).toHaveLength(1);
+    expect(timeline.firstElementChild).toHaveTextContent(
+      /08:00.*Hrádek.*R-101.*08:23.*Nový Brod, nádraží/,
+    );
   });
 });
 

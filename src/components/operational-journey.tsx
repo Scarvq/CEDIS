@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { messages } from "../i18n";
 import { formatServiceDate, formatServiceMinute } from "../journeys/time";
 import type {
@@ -153,13 +153,102 @@ function Call({
   );
 }
 
+function LegEndpoint({
+  stop,
+  minute,
+  boarding = false,
+  children,
+}: {
+  stop: string;
+  minute: number;
+  boarding?: boolean;
+  children?: ReactNode;
+}) {
+  const time = formatServiceMinute(minute);
+  return (
+    <div
+      className="journey-story__endpoint"
+      data-event={boarding ? "departure" : "arrival"}
+    >
+      <div className="journey-story__time">
+        <time dateTime={time}>{time}</time>
+        <span>{boarding ? copy.from : copy.to}</span>
+      </div>
+      <div className="journey-story__stop">
+        <p>{stop}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function JourneyLegStory({
+  leg,
+  name,
+  calls,
+}: {
+  leg: JourneyLeg;
+  name: StopName;
+  calls: readonly ReactNode[];
+}) {
+  return (
+    <li className="journey-story__leg" data-mode={modeColor(leg.mode)}>
+      <LegEndpoint
+        stop={name(leg.boarding.stopId)}
+        minute={leg.boarding.departure}
+        boarding
+      >
+        <div className="live-leg__label">
+          <LineBadge leg={leg} />
+          <span aria-hidden="true">{copy[leg.mode]}</span>
+        </div>
+      </LegEndpoint>
+      {calls.length > 0 && (
+        <details className="journey-story__intermediate">
+          <summary>{intermediateLabel(calls.length)}</summary>
+          <ol>{calls}</ol>
+        </details>
+      )}
+      <LegEndpoint
+        stop={name(leg.alighting.stopId)}
+        minute={leg.alighting.arrival}
+      />
+    </li>
+  );
+}
+
 function Transfer({
   change,
   name,
+  story,
 }: {
   change: JourneyTransfer;
   name: StopName;
+  story: boolean;
 }) {
+  if (story) {
+    const next = formatServiceMinute(change.departure);
+    return (
+      <li className="journey-story__transfer">
+        <h3>
+          <span>Přestup</span> {name(change.stopId)}
+        </h3>
+        <div className="journey-story__transfer-times">
+          <p>
+            <strong>{duration(change.waitMinutes)}</strong> čekání
+          </p>
+          <p>
+            Další odjezd <time dateTime={next}>{next}</time>
+          </p>
+        </div>
+        {change.minimumMinutes > 0 && (
+          <p className="journey-story__minimum">
+            {copy.minimum} {duration(change.minimumMinutes)}
+          </p>
+        )}
+      </li>
+    );
+  }
   return (
     <li className="live-transfer">
       <Icon name="clock" />
@@ -229,14 +318,18 @@ function intermediateLabel(count: number) {
 export function OperationalTimeline({
   connection,
   name,
-  collapseIntermediate = false,
+  story = false,
 }: {
   connection: JourneyConnection;
   name: StopName;
-  collapseIntermediate?: boolean;
+  story?: boolean;
 }) {
   return (
-    <ol className="live-itinerary" aria-label={messages.showcase.timeline}>
+    <ol
+      className={story ? "journey-story" : "live-itinerary"}
+      aria-label={messages.showcase.timeline}
+      role="list"
+    >
       {connection.legs.flatMap((leg, index) => {
         const calls = leg.intermediateStops.map((call) => (
           <Call
@@ -247,7 +340,14 @@ export function OperationalTimeline({
             intermediate
           />
         ));
-        const step = (
+        const step = story ? (
+          <JourneyLegStory
+            key={leg.tripId}
+            leg={leg}
+            name={name}
+            calls={calls}
+          />
+        ) : (
           <li
             key={leg.tripId}
             className="live-leg"
@@ -262,16 +362,7 @@ export function OperationalTimeline({
                 stop={name(leg.boarding.stopId)}
                 departure={leg.boarding.departure}
               />
-              {collapseIntermediate && calls.length > 0 ? (
-                <li className="live-leg__intermediate">
-                  <details>
-                    <summary>{intermediateLabel(calls.length)}</summary>
-                    <ol>{calls}</ol>
-                  </details>
-                </li>
-              ) : (
-                calls
-              )}
+              {calls}
               <Call
                 stop={name(leg.alighting.stopId)}
                 arrival={leg.alighting.arrival}
@@ -287,6 +378,7 @@ export function OperationalTimeline({
                 key={change.toTripId + "-transfer"}
                 change={change}
                 name={name}
+                story={story}
               />,
             ]
           : [step];

@@ -490,226 +490,205 @@ export function JourneyPlanner({
               </p>
             )
           )}
-          <div className="search-disclosures">
-            <details className="search-disclosure search-disclosure--departure">
-              <summary>
-                <Icon name="calendar" />
-                <span>
-                  <span className="sr-only">Datum a čas odjezdu </span>
-                  {departure.date && departure.time
-                    ? departure.date + " · " + departure.time
-                    : "Datum a čas odjezdu"}
-                </span>
-                <Icon name="down" />
-              </summary>
-              <div className="search-disclosure__body">
-                <div className="live-schedule">
-                  <div className="live-field">
-                    <label htmlFor={fieldIds.serviceDate}>
-                      {messages.planner.departureDate}
-                    </label>
-                    <div className="live-date-control">
-                      <input
-                        id={fieldIds.serviceDate}
-                        type="text"
-                        inputMode="text"
-                        placeholder="DD. MM. RRRR"
-                        value={departure.date}
-                        aria-invalid={errors.serviceDate ? true : undefined}
-                        aria-describedby={errorId("serviceDate")}
-                        onChange={({ currentTarget }) => {
-                          const date = currentTarget.value;
-                          change("serviceDate");
-                          setDeparture({
-                            ...departure,
-                            date: displayDate(date),
-                          });
-                        }}
-                        onBlur={() => {
-                          const date = parseDate(departure.date);
-                          if (validServiceDate(date))
-                            setDeparture((current) => ({
-                              ...current,
-                              date: displayDate(date),
-                            }));
-                        }}
-                      />
-                      <details className="live-native-picker">
-                        <summary aria-label="Vybrat datum v kalendáři">
-                          <Icon name="calendar" />
-                        </summary>
-                        <div className="live-native-picker__panel">
-                          <label htmlFor="planner-date-picker">
-                            Vybrat datum v kalendáři
-                          </label>
-                          <input
-                            id="planner-date-picker"
-                            type="date"
-                            value={parseDate(departure.date)}
-                            min={catalog?.calendar.startDate}
-                            max={catalog?.calendar.endDate}
-                            onChange={({ currentTarget }) => {
-                              const date = currentTarget.value;
-                              change("serviceDate");
-                              setDeparture({
-                                ...departure,
-                                date: displayDate(date),
-                              });
-                            }}
-                          />
-                        </div>
-                      </details>
-                    </div>
-                    {fieldError("serviceDate")}
-                    {errors.serviceDate === copy.errors.INVALID_SERVICE_DATE &&
-                      catalog && (
-                        <p className="live-hint">
-                          {formatServiceDate(catalog.calendar.startDate)} –{" "}
-                          {formatServiceDate(catalog.calendar.endDate)}
-                        </p>
-                      )}
-                  </div>
-                  <div className="live-field">
-                    <label htmlFor={fieldIds.departureFromMinutes}>
-                      {messages.planner.departureTime}
-                    </label>
-                    <div className="live-date-control">
-                      <input
-                        id={fieldIds.departureFromMinutes}
-                        type="text"
-                        inputMode="text"
-                        placeholder="HH:MM"
-                        value={departure.time}
-                        aria-invalid={
-                          errors.departureFromMinutes ? true : undefined
-                        }
-                        aria-describedby={[
-                          "planner-timezone",
-                          errorId("departureFromMinutes"),
-                        ]
-                          .filter(Boolean)
-                          .join(" ")}
-                        onChange={({ currentTarget }) => {
-                          const time = currentTarget.value;
-                          change("departureFromMinutes");
-                          setDeparture({ ...departure, time });
-                        }}
-                      />
-                      <details className="live-native-picker">
-                        <summary aria-label="Vybrat čas">
-                          <Icon name="clock" />
-                        </summary>
-                        <div className="live-native-picker__panel">
-                          <label htmlFor="planner-time-picker">
-                            Vybrat čas
-                          </label>
-                          <input
-                            id="planner-time-picker"
-                            type="time"
-                            value={
-                              Number.isFinite(
-                                parseDepartureTime(departure.time),
-                              )
-                                ? departure.time
-                                : ""
-                            }
-                            min={formatServiceMinute(operatingStart)}
-                            max={formatServiceMinute(operatingEnd)}
-                            onChange={({ currentTarget }) => {
-                              const time = currentTarget.value;
-                              change("departureFromMinutes");
-                              setDeparture({ ...departure, time });
-                            }}
-                          />
-                        </div>
-                      </details>
-                    </div>
-                    {fieldError("departureFromMinutes")}
-                  </div>
-                </div>
-                <p className="live-hint" id="planner-timezone">
-                  <Icon name="clock" />
-                  {copy.timeZone}
-                </p>
-                <div className="live-quick">
-                  {[
-                    { offset: 0, label: copy.now },
-                    { offset: 15, label: copy.plus15 },
-                    { offset: 60, label: copy.plus60 },
-                  ].map(({ offset, label }) => (
-                    <button
-                      key={offset}
-                      type="button"
-                      onClick={() => chooseQuickTime(offset)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </details>
-            <details className="search-disclosure search-disclosure--modes">
-              <summary>
-                <span>
-                  Doprava:{" "}
-                  <strong>
-                    {modes.length === plannerModes.length
-                      ? copy.allModes
-                      : modes.map((mode) => copy[mode]).join(", ") ||
-                        "Nevybráno"}
-                  </strong>
-                </span>
-                <Icon name="down" />
-              </summary>
-              <div className="search-disclosure__body">
-                <fieldset
-                  className="journey-mode-picker"
-                  aria-describedby={errorId("allowedModes")}
-                >
-                  <legend>{copy.modes}</legend>
-                  <div className="journey-mode-picker__choices">
-                    <button
-                      type="button"
-                      className="journey-filter"
-                      aria-pressed={modes.length === plannerModes.length}
-                      onClick={() => {
-                        change("allowedModes");
-                        setModes(plannerModes);
+          <details className="search-disclosure">
+            <summary>
+              <Icon name="calendar" />
+              <span>
+                <span className="sr-only">Datum a čas odjezdu </span>
+                {departure.date && departure.time
+                  ? departure.date + " · " + departure.time
+                  : "Datum a čas odjezdu"}
+              </span>
+              <Icon name="down" />
+            </summary>
+            <div className="search-disclosure__body">
+              <div className="live-schedule">
+                <div className="live-field">
+                  <label htmlFor={fieldIds.serviceDate}>
+                    {messages.planner.departureDate}
+                  </label>
+                  <div className="live-date-control">
+                    <input
+                      id={fieldIds.serviceDate}
+                      type="text"
+                      inputMode="text"
+                      placeholder="DD. MM. RRRR"
+                      value={departure.date}
+                      aria-invalid={errors.serviceDate ? true : undefined}
+                      aria-describedby={errorId("serviceDate")}
+                      onChange={({ currentTarget }) => {
+                        const date = currentTarget.value;
+                        change("serviceDate");
+                        setDeparture({
+                          ...departure,
+                          date: displayDate(date),
+                        });
                       }}
-                    >
-                      {copy.allModes}
-                    </button>
-                    {plannerModes.map((mode) => (
-                      <label
-                        key={mode}
-                        className="journey-filter journey-filter--mode"
-                        data-mode={modeColor(mode)}
-                      >
+                      onBlur={() => {
+                        const date = parseDate(departure.date);
+                        if (validServiceDate(date))
+                          setDeparture((current) => ({
+                            ...current,
+                            date: displayDate(date),
+                          }));
+                      }}
+                    />
+                    <details className="live-native-picker">
+                      <summary aria-label="Vybrat datum v kalendáři">
+                        <Icon name="calendar" />
+                      </summary>
+                      <div className="live-native-picker__panel">
+                        <label htmlFor="planner-date-picker">
+                          Vybrat datum v kalendáři
+                        </label>
                         <input
-                          type="checkbox"
-                          className="sr-only"
-                          id={"planner-mode-" + mode}
-                          checked={modes.includes(mode)}
-                          aria-invalid={errors.allowedModes ? true : undefined}
+                          id="planner-date-picker"
+                          type="date"
+                          value={parseDate(departure.date)}
+                          min={catalog?.calendar.startDate}
+                          max={catalog?.calendar.endDate}
                           onChange={({ currentTarget }) => {
-                            change("allowedModes");
-                            setModes(
-                              currentTarget.checked
-                                ? [...modes, mode]
-                                : modes.filter((item) => item !== mode),
-                            );
+                            const date = currentTarget.value;
+                            change("serviceDate");
+                            setDeparture({
+                              ...departure,
+                              date: displayDate(date),
+                            });
                           }}
                         />
-                        <ModeIcon mode={mode} />
-                        <span>{copy[mode]}</span>
-                      </label>
-                    ))}
+                      </div>
+                    </details>
                   </div>
-                  {fieldError("allowedModes")}
-                </fieldset>
+                  {fieldError("serviceDate")}
+                  {errors.serviceDate === copy.errors.INVALID_SERVICE_DATE &&
+                    catalog && (
+                      <p className="live-hint">
+                        {formatServiceDate(catalog.calendar.startDate)} –{" "}
+                        {formatServiceDate(catalog.calendar.endDate)}
+                      </p>
+                    )}
+                </div>
+                <div className="live-field">
+                  <label htmlFor={fieldIds.departureFromMinutes}>
+                    {messages.planner.departureTime}
+                  </label>
+                  <div className="live-date-control">
+                    <input
+                      id={fieldIds.departureFromMinutes}
+                      type="text"
+                      inputMode="text"
+                      placeholder="HH:MM"
+                      value={departure.time}
+                      aria-invalid={
+                        errors.departureFromMinutes ? true : undefined
+                      }
+                      aria-describedby={[
+                        "planner-timezone",
+                        errorId("departureFromMinutes"),
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      onChange={({ currentTarget }) => {
+                        const time = currentTarget.value;
+                        change("departureFromMinutes");
+                        setDeparture({ ...departure, time });
+                      }}
+                    />
+                    <details className="live-native-picker">
+                      <summary aria-label="Vybrat čas">
+                        <Icon name="clock" />
+                      </summary>
+                      <div className="live-native-picker__panel">
+                        <label htmlFor="planner-time-picker">Vybrat čas</label>
+                        <input
+                          id="planner-time-picker"
+                          type="time"
+                          value={
+                            Number.isFinite(parseDepartureTime(departure.time))
+                              ? departure.time
+                              : ""
+                          }
+                          min={formatServiceMinute(operatingStart)}
+                          max={formatServiceMinute(operatingEnd)}
+                          onChange={({ currentTarget }) => {
+                            const time = currentTarget.value;
+                            change("departureFromMinutes");
+                            setDeparture({ ...departure, time });
+                          }}
+                        />
+                      </div>
+                    </details>
+                  </div>
+                  {fieldError("departureFromMinutes")}
+                </div>
               </div>
-            </details>
-          </div>
+              <p className="live-hint" id="planner-timezone">
+                <Icon name="clock" />
+                {copy.timeZone}
+              </p>
+              <div className="live-quick">
+                {[
+                  { offset: 0, label: copy.now },
+                  { offset: 15, label: copy.plus15 },
+                  { offset: 60, label: copy.plus60 },
+                ].map(({ offset, label }) => (
+                  <button
+                    key={offset}
+                    type="button"
+                    onClick={() => chooseQuickTime(offset)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
+          <fieldset
+            className="journey-mode-picker"
+            aria-describedby={errorId("allowedModes")}
+          >
+            <legend>{copy.modes}</legend>
+            <div className="journey-mode-picker__choices">
+              <button
+                type="button"
+                className="journey-filter"
+                aria-pressed={modes.length === plannerModes.length}
+                onClick={() => {
+                  change("allowedModes");
+                  setModes(plannerModes);
+                }}
+              >
+                <Icon name="departures" />
+                {copy.allModes}
+              </button>
+              {plannerModes.map((mode) => (
+                <label
+                  key={mode}
+                  className="journey-filter journey-filter--mode"
+                  data-mode={modeColor(mode)}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    id={"planner-mode-" + mode}
+                    checked={modes.includes(mode)}
+                    aria-invalid={errors.allowedModes ? true : undefined}
+                    onChange={({ currentTarget }) => {
+                      change("allowedModes");
+                      setModes(
+                        currentTarget.checked
+                          ? [...modes, mode]
+                          : modes.filter((item) => item !== mode),
+                      );
+                    }}
+                  />
+                  <ModeIcon mode={mode} />
+                  <span>{copy[mode]}</span>
+                </label>
+              ))}
+            </div>
+            {fieldError("allowedModes")}
+          </fieldset>
           <button
             className="primary-button primary-button--disabled live-submit"
             type="submit"
