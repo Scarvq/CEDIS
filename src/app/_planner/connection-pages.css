@@ -618,3 +618,95 @@ html body .home--operational .live-options__body .live-field select {
     transition: none;
   }
 }
+
+/* A single planning surface, with divisions driven by the journey workflow. */
+html body .home--operational .live-form .search-panel {
+  background: var(--color-search-surface);
+  border: 0;
+  border-radius: 1rem;
+  padding: 1.25rem 1.25rem 1rem;
+}
+.home--operational .live-form .stop-fields {
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 0.4rem;
+}
+.home--operational .live-form .stop-fields:focus-within {
+  outline: none;
+}
+html body .home--operational .live-form .swap-button {
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-search-raised);
+}
+.search-panel .search-disclosure > summary {
+  border: 0;
+  border-top: 1px solid var(--color-search-line);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0.25rem;
+}
+.search-panel .journey-mode-picker {
+  border-top: 1px solid var(--color-search-line);
+  padding-top: 0.8rem;
+  margin-block: 0.15rem 1rem;
+}
+.search-panel .journey-mode-picker legend {
+  padding: 0 0.4rem 0 0;
+}
+.search-panel .journey-mode-picker__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: visible;
+  background: var(--color-search-line);
+  border-radius: 0.6rem;
+}
+@container journey-search (width >= 24rem) {
+  .search-panel .journey-mode-picker__choices {
+    grid-template-columns: 0.75fr 0.85fr 1.5fr 0.95fr;
+  }
+}
+.search-panel .journey-mode-picker__choices .journey-filter {
+  max-width: none;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-search-surface);
+  padding-inline: 0.35rem;
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:is([aria-pressed="true"], :has(:checked)) {
+  background: color-mix(
+    in srgb,
+    var(--filter-accent) 11%,
+    var(--color-search-surface)
+  );
+}
+.search-panel .journey-mode-picker__choices .journey-filter:hover {
+  background: var(--color-search-raised);
+}
+.search-panel .journey-mode-picker__choices .journey-filter:focus-visible,
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:has(input:focus-visible) {
+  position: relative;
+  z-index: 1;
+}
+html body .home--operational .search-panel .live-submit {
+  min-height: 3.25rem;
+  border-radius: 0.65rem;
+}
+html body .home--operational .search-panel .live-options > summary {
+  padding-inline: 0.25rem;
+}
+.home-recent button:hover > svg {
+  transform: translateX(3px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-recent button > svg {
+    transition: transform var(--motion-fast) var(--motion-ease);
+  }
+}
