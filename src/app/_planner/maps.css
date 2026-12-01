@@ -159,6 +159,9 @@
   cursor: pointer;
   will-change: transform;
 }
+.cedis-map-marker[data-zoom-hidden="true"] {
+  visibility: hidden;
+}
 .cedis-map-marker:disabled {
   pointer-events: none;
 }
@@ -231,6 +234,12 @@
 .cedis-map-marker:is(:hover, :focus-visible, [aria-pressed="true"])
   .cedis-map-marker__label {
   display: block;
+}
+.cedis-map-marker[data-close-label] .cedis-map-marker__label {
+  display: block;
+}
+.cedis-map-marker[data-close-label="candidate"] .cedis-map-marker__label {
+  visibility: hidden;
 }
 .cedis-map-legend {
   display: flex;
@@ -402,22 +411,79 @@
   }
 }
 
-.cedis-map-frame[data-map-status="ready"]::after {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  background-image: radial-gradient(
-    circle,
-    var(--color-line) 0.65px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
-  opacity: 0.42;
-  pointer-events: none;
-  content: "";
+.transport-map__context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.375rem 1rem;
 }
+
+.transport-map__context .transport-map__notice + .transport-map__notice {
+  margin-block-start: -0.3rem;
+}
+
+@media (orientation: landscape) and (height < 32rem) and (width < 64rem) {
+  .cedis-map-controls {
+    grid-auto-flow: column;
+  }
+}
+
+.transport-map__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.625rem;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.transport-map__line select {
+  min-height: 2.75rem;
+  padding-inline: 0.5rem;
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  border-radius: 0.375rem;
+  background: var(--color-surface);
+}
+
+.cedis-map-place {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  visibility: hidden;
+  z-index: 1;
+  width: max-content;
+  color: #d6dfd9;
+  font-size: 0.735rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 1px 2px #151c23,
+    0 0 4px #151c23,
+    0 0 4px #151c23;
+  pointer-events: none;
+}
+
+:root[data-theme="light"] .cedis-map-place {
+  color: #37443e;
+  text-shadow:
+    0 1px 2px #eeede6,
+    0 0 4px #eeede6,
+    0 0 4px #eeede6;
+}
+
+.cedis-map-place[data-visible="true"] {
+  visibility: visible;
+}
+
+.cedis-map-marker[data-role="network"][data-rail]::before {
+  border-radius: 0.125rem;
+}
+
 .cedis-map-canvas[data-rendered-journey="network"]
-  .cedis-map-marker[data-interchange="true"]
+  .cedis-map-marker[data-hub="true"]
   .cedis-map-marker__label,
 .cedis-map-marker:is([data-role="origin"], [data-role="destination"])
   .cedis-map-marker__label {

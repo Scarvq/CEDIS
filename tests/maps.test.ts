@@ -7,6 +7,7 @@ import { messages } from "../src/i18n";
 import { handleMapRequest, projectNetwork } from "../src/maps/http";
 import { availableMapTargets } from "../src/maps/targets";
 import { journeyLines, journeyRoles } from "../src/maps/journey";
+import { demoBasemap, settlements } from "../src/maps/demo-region/basemap";
 import { mapPalettes, schematicStyle } from "../src/maps/style";
 import { CedisDemoProvider } from "../src/providers/demo/CedisDemoProvider";
 import { JourneySearchEngine } from "../src/search";
@@ -237,6 +238,7 @@ describe("scheduled journey map", () => {
       expect(style).toMatchObject({
         version: 8,
         sources: {
+          "fictional-region": { type: "geojson", data: demoBasemap },
           network: { type: "geojson", data: network.routes },
           journey: { type: "geojson" },
         },
@@ -257,6 +259,57 @@ describe("scheduled journey map", () => {
       expect(style.sprite).toBeUndefined();
     }
     expect(mapPalettes.dark.surface).not.toBe(mapPalettes.light.surface);
+  });
+
+  it("keeps fictional geography small, canonical labels known, and routes above the basemap", async () => {
+    const network = await projectNetwork(provider);
+    const style = schematicStyle(network, "dark");
+    const ids = style.layers.map(({ id }) => id);
+    expect(ids.indexOf("atlas-rail")).toBeLessThan(ids.indexOf("network-rail"));
+    expect(ids.indexOf("network-tram")).toBeLessThan(
+      ids.indexOf("journey-outline"),
+    );
+    expect(
+      style.layers.find(({ id }) => id === "atlas-street")?.minzoom,
+    ).toBeGreaterThan(
+      style.layers.find(({ id }) => id === "atlas-primary")?.minzoom ??
+        Infinity,
+    );
+    expect(
+      new Set(demoBasemap.features.map(({ properties }) => properties.kind)),
+    ).toEqual(
+      new Set([
+        "forest",
+        "field",
+        "built",
+        "industry",
+        "park",
+        "pond",
+        "river",
+        "stream",
+        "primary",
+        "secondary",
+        "street",
+        "rail",
+      ]),
+    );
+    for (const { geometry } of demoBasemap.features) {
+      if (geometry.type === "Polygon") {
+        expect(geometry.coordinates[0].length).toBeGreaterThan(3);
+        expect(geometry.coordinates[0].at(-1)).toEqual(
+          geometry.coordinates[0][0],
+        );
+      }
+    }
+    const names = network.stops.features.map(
+      ({ properties }) => properties.name,
+    );
+    expect(
+      settlements.every(({ name }) =>
+        names.some((stop) => stop === name || stop.startsWith(name + ",")),
+      ),
+    ).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(demoBasemap))).toBeLessThan(20_000);
   });
 
   it("keeps provider and engine imports type-only in the map's client graph", () => {

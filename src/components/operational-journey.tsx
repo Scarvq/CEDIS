@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { messages } from "../i18n";
 import { formatServiceDate, formatServiceMinute } from "../journeys/time";
 import type {
@@ -48,6 +49,23 @@ function LineBadge({ leg }: { leg: JourneyLeg }) {
   );
 }
 
+function JourneyGraphic({ legs }: { legs: readonly JourneyLeg[] }) {
+  return (
+    <span className="journey-graphic" aria-hidden="true">
+      <span className="route-node" />
+      {legs.map((leg, index) => (
+        <Fragment key={leg.tripId}>
+          {index > 0 && <span className="route-node route-node--transfer" />}
+          <span className="route-segment" data-mode={modeColor(leg.mode)}>
+            <ModeIcon mode={leg.mode} />
+          </span>
+        </Fragment>
+      ))}
+      <span className="route-node" />
+    </span>
+  );
+}
+
 export function ConnectionCard({
   connection,
   name,
@@ -78,31 +96,25 @@ export function ConnectionCard({
       aria-expanded={selected}
       onClick={onSelect}
     >
-      <span className="live-card__stops">
-        <span className="live-card__stop">
-          <strong>{formatServiceMinute(departure)}</strong>
-          <span>{name(fromStopId)}</span>
-        </span>
-        <span className="live-card__stop">
-          <strong>{formatServiceMinute(arrival)}</strong>
-          <span>{name(toStopId)}</span>
-        </span>
+      <span className="journey-card__header">
+        <strong className="journey-times">
+          {formatServiceMinute(departure)} <span aria-hidden="true">→</span>{" "}
+          {formatServiceMinute(arrival)}
+        </strong>
+        <span>{duration(durationMinutes)}</span>
       </span>
-      <span className="live-card__foot">
-        <span className="live-card__lines">
-          {legs.map((leg) => (
-            <LineBadge key={leg.tripId} leg={leg} />
-          ))}
-        </span>
-        <span>
-          {duration(durationMinutes)} · {transfers(transferCount)}
-        </span>
-        <Icon name="right" />
+      <span className="live-card__endpoints">
+        {name(fromStopId)} <span aria-hidden="true">→</span> {name(toStopId)}
       </span>
-      <span className="live-route" aria-hidden="true">
+      <JourneyGraphic legs={legs} />
+      <span className="journey-modes">
         {legs.map((leg) => (
-          <span key={leg.tripId} data-mode={modeColor(leg.mode)} />
+          <LineBadge key={leg.tripId} leg={leg} />
         ))}
+      </span>
+      <span className="journey-card__footer">
+        <span>{transfers(transferCount)}</span>
+        <Icon name="right" />
       </span>
       <span className="sr-only">{copy.showDetail}</span>
     </button>
@@ -175,16 +187,27 @@ export function OperationalTimeline({
 }) {
   return (
     <>
-      <div className="live-detail__intro">
-        <strong>
-          {name(connection.fromStopId)} <span aria-hidden="true">→</span>{" "}
-          {name(connection.toStopId)}
-        </strong>
-        <p>{formatServiceDate(connection.serviceDate)}</p>
+      <div className="live-detail__intro operational-overview">
         <p>
-          {copy.duration} <b>{duration(connection.durationMinutes)}</b> ·{" "}
-          {transfers(connection.transferCount)}
+          {formatServiceDate(connection.serviceDate)} ·{" "}
+          {name(connection.fromStopId)} → {name(connection.toStopId)}
         </p>
+        <strong className="journey-times">
+          {formatServiceMinute(connection.departure)}{" "}
+          <span aria-hidden="true">→</span>{" "}
+          {formatServiceMinute(connection.arrival)}
+        </strong>
+        <JourneyGraphic legs={connection.legs} />
+        <dl className="overview-stats">
+          <div>
+            <dt>{copy.duration}</dt>
+            <dd>{duration(connection.durationMinutes)}</dd>
+          </div>
+          <div>
+            <dt>{messages.showcase.transfers}</dt>
+            <dd>{transfers(connection.transferCount)}</dd>
+          </div>
+        </dl>
       </div>
       <ol className="live-itinerary" aria-label={messages.showcase.timeline}>
         {connection.legs.flatMap((leg, index) => {

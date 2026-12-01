@@ -9,6 +9,8 @@ import type {
   MapNetwork,
   RouteFeature,
 } from "../maps/contract";
+import { settlements } from "../maps/demo-region/basemap";
+import { cartographyStyle } from "../maps/demo-region/style";
 import type { StopRole } from "../maps/journey";
 import { type MapTheme, mapPalettes, schematicStyle } from "../maps/style";
 import { availableMapTargets } from "../maps/targets";
@@ -91,6 +93,13 @@ export function MapCanvas({
       element: HTMLButtonElement;
       marker: Marker;
     }[] = [];
+    const places: {
+      name: string;
+      position: [number, number];
+      minZoom: number;
+      element: HTMLSpanElement;
+      marker: Marker;
+    }[] = [];
     const timer = window.setTimeout(fail, 12_000);
 
     function release() {
@@ -99,7 +108,7 @@ export function MapCanvas({
       window.clearTimeout(timer);
       resize?.disconnect();
       theme?.disconnect();
-      for (const { marker } of markers) marker.remove();
+      for (const { marker } of [...markers, ...places]) marker.remove();
       if (map) {
         map.off("error", fail);
         map.off("webglcontextlost", fail);
@@ -156,7 +165,28 @@ export function MapCanvas({
         resize.observe(element);
         theme = new MutationObserver(() => {
           if (!initialized || disposed) return;
-          const palette = mapPalettes[lightTheme()];
+          const activeTheme = lightTheme();
+          const palette = mapPalettes[activeTheme];
+          for (const layer of cartographyStyle(activeTheme)) {
+            if (layer.type === "background")
+              renderer.setPaintProperty(
+                layer.id,
+                "background-color",
+                layer.paint?.["background-color"],
+              );
+            if (layer.type === "fill")
+              renderer.setPaintProperty(
+                layer.id,
+                "fill-color",
+                layer.paint?.["fill-color"],
+              );
+            if (layer.type === "line")
+              renderer.setPaintProperty(
+                layer.id,
+                "line-color",
+                layer.paint?.["line-color"],
+              );
+          }
           renderer.setPaintProperty(
             "paper",
             "background-color",
@@ -185,13 +215,27 @@ export function MapCanvas({
           attributeFilter: ["data-theme"],
         });
 
+        for (const place of settlements) {
+          const element = document.createElement("span");
+          element.className = "cedis-map-place";
+          element.textContent = place.name;
+          element.setAttribute("aria-hidden", "true");
+          const marker = new Marker({ element, anchor: "center" })
+            .setLngLat(place.position)
+            .addTo(renderer);
+          places.push({ ...place, element, marker });
+        }
         for (const stop of network.stops.features) {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "cedis-map-marker";
           button.dataset.stopId = stop.id;
-          if (stop.properties.modes.length === plannerModes.length)
+          if (stop.properties.modes.length > 1)
             button.dataset.interchange = "true";
+          if (stop.properties.modes.includes("rail"))
+            button.dataset.rail = "true";
+          if (stop.properties.modes.length === plannerModes.length)
+            button.dataset.hub = "true";
           button.onfocus = () => reveal(stop.geometry.coordinates);
           const label = document.createElement("span");
           label.className = "cedis-map-marker__label";
@@ -211,10 +255,16 @@ export function MapCanvas({
           const focused = markers.filter(({ id }) => view.roles.has(id));
           const visible = focused.length ? focused : markers;
           const bounds = new LngLatBounds();
-          for (const marker of visible) bounds.extend(marker.position);
+          if (focused.length || !view.lines.features.length) {
+            for (const marker of visible) bounds.extend(marker.position);
+          } else {
+            for (const route of view.lines.features)
+              for (const position of route.geometry.coordinates)
+                bounds.extend(position);
+          }
           renderer.fitBounds(bounds, {
-            padding: { top: 46, bottom: 44, left: 34, right: 71 },
-            maxZoom: 14.5,
+            padding: { top: 46, bottom: 44, left: 37, right: 37 },
+            maxZoom: 12.6,
             duration: 0,
           });
         }
@@ -236,6 +286,8 @@ export function MapCanvas({
           if (!host.clientWidth || !host.clientHeight) return;
 
           const viewport = host.getBoundingClientRect();
+          const zoom = renderer.getZoom();
+          host.dataset.mapZoom = zoom.toFixed(2);
           const overlays = Array.from(
             host
               .closest(".cedis-map-stage")
@@ -257,6 +309,15 @@ export function MapCanvas({
           };
 
           const targets = markers
+            .filter(
+              ({ id, element }) =>
+                zoom >= 9.8 ||
+                roles.has(id) ||
+                id === selected ||
+                element === document.activeElement ||
+                element.dataset.interchange ||
+                element.dataset.rail,
+            )
             .map(({ id, position, element }) => {
               const point = renderer.project(position);
               const x = viewport.left + point.x;
@@ -275,11 +336,73 @@ export function MapCanvas({
               };
             })
             .sort((a, b) => a.rank - b.rank);
+          const eligible = new Set(targets.map(({ id }) => id));
           const available = availableMapTargets(targets, viewport, overlays);
           for (const marker of markers) {
             const covered = !available.has(marker.id);
             marker.element.disabled = covered;
+            marker.element.dataset.zoomHidden = String(
+              !eligible.has(marker.id),
+            );
           }
+          const stopLabels: DOMRect[] = [];
+          const closeLabels: { id: StopId; bounds: DOMRect }[] = [];
+          for (const { id, element } of markers) {
+            delete element.dataset.closeLabel;
+            const label = element.firstElementChild;
+            if (element.disabled || !label) continue;
+            if (getComputedStyle(label).display !== "none") {
+              stopLabels.push(label.getBoundingClientRect());
+            } else if (zoom >= 12.2) {
+              element.dataset.closeLabel = "candidate";
+              closeLabels.push({ id, bounds: label.getBoundingClientRect() });
+            }
+          }
+          const symbols = targets
+            .filter(({ id }) => available.has(id))
+            .map(({ bounds }) => ({
+              left: (bounds.left + bounds.right) / 2 - 7,
+              right: (bounds.left + bounds.right) / 2 + 7,
+              top: (bounds.top + bounds.bottom) / 2 - 7,
+              bottom: (bounds.top + bounds.bottom) / 2 + 7,
+            }));
+          const visibleCloseLabels = availableMapTargets(
+            closeLabels,
+            viewport,
+            [...overlays, ...symbols, ...stopLabels],
+          );
+          for (const { id, element } of markers) {
+            if (visibleCloseLabels.has(id)) element.dataset.closeLabel = "true";
+            else delete element.dataset.closeLabel;
+          }
+          const placeTargets = places
+            .filter(({ minZoom }) => zoom >= minZoom)
+            .map(({ name, position, element }) => {
+              const point = renderer.project(position);
+              const x = viewport.left + point.x;
+              const y = viewport.top + point.y;
+              const halfWidth = element.offsetWidth / 2 + 5;
+              const halfHeight = element.offsetHeight / 2 + 3;
+              return {
+                id: name,
+                bounds: {
+                  left: x - halfWidth,
+                  right: x + halfWidth,
+                  top: y - halfHeight,
+                  bottom: y + halfHeight,
+                },
+              };
+            });
+          const visiblePlaces = availableMapTargets(placeTargets, viewport, [
+            ...overlays,
+            ...symbols,
+            ...closeLabels
+              .filter(({ id }) => visibleCloseLabels.has(id))
+              .map(({ bounds }) => bounds),
+            ...stopLabels,
+          ]);
+          for (const { name, element } of places)
+            element.dataset.visible = String(visiblePlaces.has(name));
         }
 
         function select(value: StopId | undefined) {

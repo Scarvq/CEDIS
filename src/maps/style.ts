@@ -1,6 +1,8 @@
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 import { plannerModes } from "../journeys/contract";
 import type { MapNetwork } from "./contract";
+import { demoBasemap } from "./demo-region/basemap";
+import { cartographyStyle } from "./demo-region/style";
 
 export const mapPalettes = {
   dark: {
@@ -55,6 +57,7 @@ export function schematicStyle(
   return {
     version: 8,
     sources: {
+      "fictional-region": { type: "geojson", data: demoBasemap },
       network: { type: "geojson", data: network.routes },
       journey: {
         type: "geojson",
@@ -67,6 +70,7 @@ export function schematicStyle(
         type: "background",
         paint: { "background-color": palette.surface },
       },
+      ...cartographyStyle(theme),
       ...context,
       {
         id: "journey-outline",

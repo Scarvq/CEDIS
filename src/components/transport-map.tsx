@@ -6,7 +6,7 @@ import { messages } from "../i18n";
 import { isMapNetwork } from "../maps/client-response";
 import { plannerModes } from "../journeys/contract";
 import { formatServiceMinute } from "../journeys/time";
-import type { MapNetwork } from "../maps/contract";
+import { featureCollection, type MapNetwork } from "../maps/contract";
 import { journeyLines, journeyRoles, legCalls } from "../maps/journey";
 import type { JourneyConnection } from "../search/types";
 import type { StopId } from "../transport/model";
@@ -32,19 +32,32 @@ export function TransportMap({
   const [network, setNetwork] = useState<MapNetwork>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [lineCode, setLineCode] = useState("");
   const [selection, setSelection] = useState<{
     scope: string;
     stopId: StopId;
   }>();
   const drawing = useMemo(
     () => ({
-      id: connection?.id,
-      lines: journeyLines(network?.stops.features ?? [], connection),
+      id: connection?.id ?? (lineCode ? "line:" + lineCode : undefined),
+      lines:
+        !connection && lineCode
+          ? featureCollection(
+              network?.routes.features.filter(
+                (route) => route.properties.lineCode === lineCode,
+              ) ?? [],
+            )
+          : journeyLines(network?.stops.features ?? [], connection),
       roles: journeyRoles(connection),
     }),
-    [connection, network],
+    [connection, lineCode, network],
   );
   const scope = connection?.id ?? "network";
+  const lines = [
+    ...new Set(
+      network?.routes.features.map(({ properties }) => properties.lineCode),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "cs", { numeric: true }));
   const selected = selection?.scope === scope ? selection.stopId : undefined;
   const stop = network?.stops.features.find((item) => item.id === selected);
   const role = selected ? drawing.roles.get(selected) : undefined;
@@ -110,10 +123,17 @@ export function TransportMap({
       network.omittedRoutes > 0 ||
       (connection && drawing.lines.features.length < connection.legs.length));
   const noGeometry = network?.stops.features.length === 0;
+  const lineStops = new Set(
+    drawing.lines.features.flatMap(({ properties }) => properties.stopIds),
+  );
+  const listedStops = network?.stops.features.filter(
+    ({ id }) => connection || !lineCode || lineStops.has(id),
+  );
+
   const networkList =
     network && !noGeometry ? (
       <ul className="cedis-map-network-list">
-        {network.stops.features.map(({ id, properties }) => (
+        {listedStops?.map(({ id, properties }) => (
           <li key={id}>
             {stopButton(id)}
             <p>{properties.modes.map((mode) => timetable[mode]).join(" · ")}</p>
@@ -128,7 +148,30 @@ export function TransportMap({
 
   return (
     <div className="transport-map">
-      <p className="transport-map__notice">{copy.schematic}</p>
+      <div className="transport-map__context">
+        <div>
+          <p className="transport-map__notice">{copy.schematic}</p>
+          <p className="transport-map__notice">
+            Geografie demonstračního regionu je fiktivní.
+          </p>
+        </div>
+        {!connection && lines.length > 0 && (
+          <label className="transport-map__line">
+            Zvýraznit linku
+            <select
+              value={lineCode}
+              onChange={({ currentTarget }) => setLineCode(currentTarget.value)}
+            >
+              <option value="">Celá síť</option>
+              {lines.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
       <div className="cedis-map-stage">
         {network && !noGeometry ? (
           <MapCanvas
@@ -247,7 +290,13 @@ export function TransportMap({
       </ul>
 
       <details className="cedis-map-stop-list">
-        <summary>{connection ? copy.journeyStops : copy.stops}</summary>
+        <summary>
+          {connection
+            ? copy.journeyStops
+            : lineCode
+              ? "Zastávky linky " + lineCode
+              : copy.stops}
+        </summary>
         {connection ? (
           <ol className="cedis-map-calls">
             {connection.legs.map((leg) => (

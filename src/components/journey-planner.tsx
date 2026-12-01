@@ -27,6 +27,13 @@ import {
 } from "../journeys/time";
 import type { JourneyConnection } from "../search/types";
 import type { StopId, TransportMode } from "../transport/model";
+import {
+  addRecentSearch,
+  readRecentSearches,
+  writeRecentSearches,
+  type RecentSearch,
+} from "../journeys/recent";
+import { HomeOverview } from "./home-overview";
 import { Icon } from "./icon";
 import {
   ConnectionCard,
@@ -82,6 +89,7 @@ function parseDate(value: string) {
 
 export function JourneyPlanner() {
   const [catalog, setCatalog] = useState<StopCatalog>();
+  const [recent, setRecent] = useState<RecentSearch[]>([]);
   const [catalogError, setCatalogError] = useState(false);
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [origin, setOrigin] = useState<StopSelection>({ text: "" });
@@ -109,6 +117,7 @@ export function JourneyPlanner() {
         if (!response.ok || !isStopCatalog(body)) throw new Error();
         if (!controller.signal.aborted) {
           setCatalog(body);
+          setRecent(readRecentSearches());
           const now = pragueDeparture(new Date());
           setDeparture((current) => ({
             date: current.date || displayDate(now.date),
@@ -229,6 +238,14 @@ export function JourneyPlanner() {
       const body: unknown = await response.json();
       if (searchRequest.current !== request) return;
       if (response.ok && isSearchSuccess(body)) {
+        const stored = readRecentSearches();
+        const next = addRecentSearch(
+          stored.length ? stored : recent,
+          query,
+          Date.now(),
+        );
+        writeRecentSearches(next);
+        setRecent(next);
         setOutcome({ kind: "success", query, connections: body.connections });
       } else {
         reject(response.ok ? undefined : readApiFailure(body));
@@ -238,6 +255,25 @@ export function JourneyPlanner() {
     } finally {
       if (searchRequest.current === request) searchRequest.current = null;
     }
+  }
+
+  function reuse(query: JourneySearchRequest) {
+    const from = catalog?.stops.find(({ id }) => id === query.fromStopId);
+    const to = catalog?.stops.find(({ id }) => id === query.toStopId);
+    if (!from || !to) return;
+    setOrigin({ text: from.name, stop: from });
+    setDestination({ text: to.name, stop: to });
+    setDeparture({
+      date: displayDate(query.serviceDate),
+      time: formatServiceMinute(query.departureFromMinutes),
+    });
+    setModes(query.allowedModes ?? plannerModes);
+    const transfers = query.maxTransfers ?? maxPlannerTransfers;
+    setMaxTransfers(transfers);
+    previousTransferLimit.current = transfers || maxPlannerTransfers;
+    setMaxResults(query.maxResults ?? 5);
+    setErrors({});
+    setFocusTarget({ id: fieldIds.fromStopId });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -637,6 +673,10 @@ export function JourneyPlanner() {
           </button>
         </form>
       </section>
+
+      {outcome.kind === "idle" && (
+        <HomeOverview catalog={catalog} recent={recent} onReuse={reuse} />
+      )}
 
       <section
         className="live-results"
