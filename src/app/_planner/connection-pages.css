@@ -473,9 +473,7 @@ html body .home--operational .live-options__body .live-field select {
 }
 
 .journey-story__intermediate {
-  padding-inline-start: calc(
-    var(--story-stop-indent) + var(--story-time-width) + var(--story-gap)
-  );
+  padding-inline-start: var(--story-stop-indent);
 }
 
 .journey-story__intermediate::before {
@@ -494,8 +492,7 @@ html body .home--operational .live-options__body .live-field select {
 
 .journey-story__intermediate ol {
   margin: 0 0 0.375rem;
-  padding: 0 0 0 0.6rem;
-  border-inline-start: 1px solid var(--color-line);
+  padding: 0;
   list-style: none;
 }
 
@@ -873,5 +870,402 @@ html body .home--operational .search-panel .live-options > summary {
     .home--operational:has(.live-workspace[data-state="idle"])
     .live-workspace[data-state="idle"] {
     grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  }
+}
+
+/* Date values use a clear, compact typeface with evenly spaced numerals. */
+.search-panel .search-disclosure > summary > span:not(.sr-only),
+.search-panel #planner-date,
+.search-panel #planner-time {
+  font-family: "Segoe UI", var(--font-sans), sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.search-panel .journey-mode-picker__choices .journey-filter::after {
+  content: none;
+}
+
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:is([aria-pressed="true"], :has(:checked)) {
+  box-shadow: inset 0 0 0 1px var(--filter-accent);
+}
+
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Keep the interactive route preview beside the summary on large screens. */
+.connection-page__map-preview {
+  width: 100%;
+  min-width: 0;
+  margin-block-start: 1rem;
+}
+.connection-page__map-preview .cedis-map-frame {
+  height: clamp(16rem, 26vw, 22rem);
+  border-radius: 0.75rem;
+}
+@media (width < 48rem) {
+  .connection-page__map-preview {
+    flex-basis: 100%;
+  }
+  .connection-page__map-preview .cedis-map-frame {
+    height: clamp(15rem, 52vw, 20rem);
+  }
+}
+@media (min-width: 48rem) {
+  .connection-page__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 38%);
+  }
+}
+
+/* Keep the timetable ahead of the map in the reading order. */
+.connection-page__layout {
+  grid-template-areas: "summary" "itinerary" "map";
+  gap: 1.25rem;
+}
+.connection-page__map {
+  grid-area: map;
+  min-width: 0;
+}
+.connection-page__map h2 {
+  font-size: 1rem;
+  font-weight: 680;
+}
+.connection-page__map-preview {
+  margin-block-start: 0.5rem;
+}
+.connection-page__map-preview .transport-map__context {
+  margin-block-end: 0.625rem;
+}
+.connection-page__map-preview .transport-map__notice {
+  margin-block: 0.2rem;
+  line-height: 1.4;
+}
+.connection-page__itinerary h2 {
+  padding-block-end: 0.625rem;
+  border-block-end: 1px solid var(--color-line);
+  margin-block-end: 1rem;
+}
+.connection-page .journey-story__leg {
+  padding-block: 0.375rem;
+}
+.connection-page .journey-story__transfer {
+  padding: 0.5rem 0.75rem;
+  margin-block: 0.625rem;
+  border-radius: 0 0.375rem 0.375rem 0;
+  background: var(--color-warm-soft);
+}
+.connection-page .journey-story__transfer h3 span {
+  display: inline;
+  margin-inline-end: 0.4rem;
+}
+.connection-page .journey-story__transfer h3 span::after {
+  content: " ·";
+}
+.connection-page .journey-story__transfer-times {
+  gap: 0.125rem 1rem;
+}
+@media (min-width: 48rem) {
+  .connection-page__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 38%);
+    grid-template-areas: "itinerary summary" "itinerary map";
+    gap: 1.25rem clamp(1.5rem, 4vw, 3rem);
+  }
+  .connection-page__summary,
+  .connection-page__map {
+    padding-inline-start: 1.25rem;
+    border-inline-start: 1px solid var(--color-line);
+  }
+  .connection-page__map {
+    align-self: start;
+  }
+}
+
+/* Connection details are arranged around the trip summary and itinerary. */
+.connection-page:not(.connection-page--map) {
+  width: min(100%, 76rem);
+}
+.connection-page:not(.connection-page--map) .connection-page__header {
+  margin-bottom: 1.25rem;
+}
+.connection-page:not(.connection-page--map) .connection-page__back {
+  margin-bottom: 0.75rem;
+}
+.connection-page:not(.connection-page--map) .connection-page__endpoints {
+  font-size: clamp(1.2rem, 2vw, 1.65rem);
+  line-height: 1.25;
+}
+.connection-page:not(.connection-page--map) .connection-page__layout {
+  border: 0;
+  padding: 0;
+  gap: 1.25rem;
+}
+.connection-page:not(.connection-page--map) .connection-page__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+}
+.connection-page__summary .journey-summary {
+  grid-template-columns: auto auto;
+  column-gap: 1.5rem;
+  row-gap: 0.3rem;
+  align-items: center;
+  margin: 0;
+}
+.connection-page__summary .journey-summary__date {
+  grid-column: 1 / -1;
+}
+.connection-page__summary .journey-summary__lines {
+  grid-column: 1 / -1;
+}
+.connection-page__summary .journey-times {
+  font-size: 1.375rem;
+  white-space: nowrap;
+}
+.connection-page__summary > .map-action {
+  flex-shrink: 0;
+  border-radius: 0.625rem;
+}
+.connection-page__itinerary h2,
+.connection-page__map h2 {
+  margin: 0 0 0.875rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.0625rem;
+}
+.connection-page .journey-story__leg {
+  padding: 1rem 1rem 1rem 1.125rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+}
+.connection-page .journey-story__leg + .journey-story__leg {
+  margin-top: 0.75rem;
+}
+.connection-page .journey-story__stop .live-leg__label {
+  margin-top: 0.375rem;
+}
+.connection-page .journey-story__endpoint[data-event="departure"] {
+  padding-bottom: 0.75rem;
+}
+.connection-page .journey-story__transfer {
+  margin: 0.25rem 0 0.25rem 1.5rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-left: 2px solid var(--color-warm-ink);
+  border-radius: 0;
+  background: transparent;
+}
+.connection-page .journey-story__transfer h3 {
+  font-size: 1rem;
+}
+.connection-page .journey-story__transfer h3 span {
+  color: var(--color-warm-ink);
+}
+.connection-page__map {
+  min-width: 0;
+}
+.connection-page__map-preview {
+  margin: 0;
+}
+.connection-page__map-preview .transport-map {
+  display: flex;
+  flex-direction: column;
+}
+.connection-page__map-preview .cedis-map-stage {
+  order: 0;
+}
+.connection-page__map-preview .cedis-map-legend {
+  order: 1;
+}
+.connection-page__map-preview .transport-map__context {
+  order: 2;
+}
+.connection-page__map-preview .cedis-map-stop-list {
+  order: 3;
+}
+.connection-page__map-preview .cedis-map-frame {
+  height: clamp(18rem, 35vw, 28rem);
+}
+.connection-page__map-preview .transport-map__context {
+  margin: 0 0 0.5rem;
+}
+.connection-page__map-preview .transport-map__notice {
+  font-size: 0.75rem;
+}
+@media (min-width: 48rem) {
+  .connection-page:not(.connection-page--map) .connection-page__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 0.9fr);
+    grid-template-areas: "summary summary" "itinerary map";
+    gap: 1.5rem clamp(1.5rem, 3vw, 3rem);
+  }
+  .connection-page:not(.connection-page--map) .connection-page__map {
+    border: 0;
+    padding: 0;
+  }
+}
+@media (width < 48rem) {
+  .connection-page:not(.connection-page--map) .connection-page__summary {
+    padding: 0.75rem 1rem;
+  }
+  .connection-page__summary .journey-times {
+    font-size: 1.25rem;
+  }
+  .connection-page__map-preview .cedis-map-frame {
+    height: clamp(15rem, 65vw, 22rem);
+  }
+}
+
+/* Align each scheduled intermediate stop with the leg's route line. */
+.journey-story__intermediate .live-call {
+  position: relative;
+}
+.journey-story__intermediate .live-call::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(var(--story-rail-inset) - var(--story-stop-indent));
+  inset-block-start: 0.72rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 2px solid var(--mode-color);
+  border-radius: 50%;
+  background: var(--color-surface);
+  transform: translateX(calc(-50% + 1px));
+}
+.journey-story__intermediate .live-call__dwell {
+  flex-basis: 100%;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.connection-page__summary-content {
+  min-width: 0;
+}
+.connection-page__delay {
+  margin-top: 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.journey-story__intermediate ol {
+  margin-block: 0.125rem 0.375rem;
+  font-size: 0.8125rem;
+}
+.journey-story__intermediate .live-call {
+  padding-block: 0.375rem;
+}
+
+/* Richer hierarchy for scheduled legs and their transfer events. */
+.connection-page .journey-story__leg {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  border-radius: 0.875rem;
+  padding: 1.125rem 1rem 1.125rem 1.25rem;
+}
+.connection-page .journey-story__time time {
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.connection-page .journey-story__stop > p {
+  font-size: 1.0625rem;
+  font-weight: 720;
+}
+.connection-page .journey-story__time span,
+.connection-page .live-leg__label > span:not(.live-line) {
+  color: var(--color-secondary);
+}
+.connection-page .journey-story__endpoint::after,
+.connection-page .journey-story__intermediate::before {
+  width: 3px;
+  opacity: 0.9;
+}
+.connection-page .journey-story__endpoint[data-event="arrival"]::before {
+  box-shadow:
+    0 0 0 3px var(--color-surface),
+    0 0 0 4px var(--mode-color);
+}
+.connection-page .journey-story__intermediate .live-call {
+  border-color: var(--color-line);
+  color: var(--color-secondary);
+  gap: 0.25rem 0.75rem;
+}
+.connection-page .journey-story__intermediate .live-call__stop {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.connection-page .journey-story__intermediate .live-call__times {
+  font-variant-numeric: tabular-nums;
+}
+.connection-page .journey-story__intermediate .live-call__dwell {
+  color: var(--color-muted);
+}
+.connection-page .journey-story__transfer {
+  padding: 0.75rem 1rem;
+  margin-block: 0.5rem;
+  border-radius: 0 0.625rem 0.625rem 0;
+  background: var(--color-warm-soft);
+}
+.connection-page .journey-story__transfer h3 {
+  color: var(--color-ink);
+  font-weight: 720;
+}
+.connection-page .journey-story__transfer-times {
+  color: var(--color-secondary);
+}
+.connection-page__summary .journey-times {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .connection-page__header,
+  .connection-page__summary,
+  .connection-page__itinerary,
+  .connection-page__map,
+  .connection-page--map .live-detail--map {
+    animation: cedis-detail-enter 240ms var(--motion-ease) both;
+  }
+  .connection-page__map {
+    animation-delay: 40ms;
+  }
+  .home--operational .live-card.journey-card {
+    transition:
+      background-color 180ms var(--motion-ease),
+      border-color 180ms var(--motion-ease),
+      transform 180ms var(--motion-ease);
+  }
+  .home--operational .live-card.journey-card:active {
+    transform: scale(0.99);
+  }
+  .connection-page .map-action,
+  .connection-page .live-link {
+    transition:
+      background-color 120ms var(--motion-ease),
+      color 120ms var(--motion-ease),
+      transform 120ms var(--motion-ease);
+  }
+  .connection-page .map-action:active {
+    transform: scale(0.98);
+  }
+}
+@keyframes cedis-detail-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

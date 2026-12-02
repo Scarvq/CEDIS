@@ -64,7 +64,12 @@ export function ConnectionDetails({
             aria-label="Přehled spojení"
             className="connection-page__summary"
           >
-            <JourneySummary connection={connection} />
+            <div className="connection-page__summary-content">
+              <JourneySummary connection={connection} />
+              <p className="connection-page__delay">
+                Zpoždění není k dispozici
+              </p>
+            </div>
             <Link
               className="map-action"
               href={journeyHref(journeyMapPath, query, connection.id)}
@@ -80,6 +85,23 @@ export function ConnectionDetails({
           >
             <h2 id="connection-itinerary-heading">Průběh spojení</h2>
             <OperationalTimeline connection={connection} name={name} story />
+          </section>
+          <section
+            className="connection-page__map"
+            aria-labelledby="connection-map-heading"
+          >
+            <h2 id="connection-map-heading">Mapa spojení</h2>
+            <div
+              className="connection-page__map-preview"
+              aria-label="Náhled mapy spojení"
+              role="region"
+            >
+              <JourneyMapContent
+                connection={connection}
+                stops={stops}
+                preview
+              />
+            </div>
           </section>
         </div>
       )}

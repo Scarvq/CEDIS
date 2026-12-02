@@ -102,7 +102,9 @@ export function ConnectionCard({
         <span>{duration(durationMinutes)}</span>
       </span>
       <span className="live-card__endpoints">
-        {name(fromStopId)} <span aria-hidden="true">→</span> {name(toStopId)}
+        <span>{name(fromStopId)}</span>
+        <span aria-hidden="true">→</span>
+        <span>{name(toStopId)}</span>
       </span>
       <JourneyGraphic legs={legs} />
       <span className="journey-modes">
@@ -149,6 +151,14 @@ function Call({
           </span>
         )}
       </span>
+      {intermediate &&
+        arrival != null &&
+        departure != null &&
+        departure > arrival && (
+          <span className="live-call__dwell">
+            Pobyt {duration(departure - arrival)}
+          </span>
+        )}
     </li>
   );
 }
@@ -204,10 +214,9 @@ function JourneyLegStory({
         </div>
       </LegEndpoint>
       {calls.length > 0 && (
-        <details className="journey-story__intermediate">
-          <summary>{intermediateLabel(calls.length)}</summary>
-          <ol>{calls}</ol>
-        </details>
+        <div className="journey-story__intermediate">
+          <ol aria-label="Mezizastávky">{calls}</ol>
+        </div>
       )}
       <LegEndpoint
         stop={name(leg.alighting.stopId)}
@@ -308,11 +317,6 @@ export function JourneySummary({
       </ul>
     </div>
   );
-}
-
-function intermediateLabel(count: number) {
-  if (count === 1) return "1 mezizastávka";
-  return count + (count <= 4 ? " mezizastávky" : " mezizastávek");
 }
 
 export function OperationalTimeline({

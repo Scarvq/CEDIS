@@ -22,9 +22,6 @@ export default function PlannerPage() {
         </h1>
       </div>
       <JourneyPlanner mapPreview={<DemoMapPreview />} />
-      <Link className="live-gallery-link" href="/spojeni">
-        {messages.operational.gallery}
-      </Link>
     </div>
   );
 }

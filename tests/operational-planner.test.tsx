@@ -741,13 +741,20 @@ describe("journey map interaction", () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it("loads the map only on the map page and keeps the selected journey and warning", async () => {
+  it("loads the selected journey preview and keeps the map page and warning", async () => {
     stubMapCatalog(networkFixture);
     const view = render(journeyScreen());
     expect(
-      fetchMock.mock.calls.some(([url]) => url === "/api/maps/network"),
-    ).toBe(false);
-    expect(sdk.create).not.toHaveBeenCalled();
+      await screen.findByRole("region", { name: "Náhled mapy spojení" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) => url === "/api/maps/network"),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(sdk.draw.mock.lastCall?.[0].features).toHaveLength(2),
+    );
     const mapLink = screen.getByRole("link", { name: mapCopy.open });
     expect(mapLink).toHaveAttribute(
       "href",
@@ -769,7 +776,7 @@ describe("journey map interaction", () => {
       screen.getByRole("heading", { name: "Nový Brod, nádraží" }),
     ).toBeVisible();
     expect(screen.getByText(/Čekání na přestup/)).toHaveTextContent("8 min");
-    expect(sdk.create).toHaveBeenCalledTimes(1);
+    expect(sdk.create).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: mapCopy.zoomIn }));
     expect(sdk.zoom).toHaveBeenCalledWith(10, { duration: 0 });
 
@@ -779,9 +786,9 @@ describe("journey map interaction", () => {
     view.rerender(journeyScreen());
     expect(screen.getByRole("heading", { name: copy.detail })).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: mapCopy.fit }),
-    ).not.toBeInTheDocument();
-    expect(sdk.remove).toHaveBeenCalledTimes(1);
+      screen.getByRole("region", { name: "Náhled mapy spojení" }),
+    ).toBeVisible();
+    expect(sdk.remove).toHaveBeenCalled();
   });
 
   it("updates the selected journey geometry and theme within the same desktop renderer", async () => {
@@ -968,7 +975,7 @@ describe("release response and focus recovery", () => {
     expect(readJourneyRoute(link.searchParams)).toBeUndefined();
   });
 
-  it("renders a compact timetable with expandable canonical calls and clear transfer times", () => {
+  it("renders a compact timetable with visible canonical calls and clear transfer times", () => {
     render(journeyScreen());
     expect(screen.getByRole("heading", { name: copy.detail })).toBeVisible();
     expect(screen.getByText("Hrádek → Nový Brod, sídliště")).toBeVisible();
@@ -996,13 +1003,19 @@ describe("release response and focus recovery", () => {
     expect(second.lastElementChild).toHaveTextContent(
       /08:47.*Nový Brod, sídliště/,
     );
-    const expandable = within(timeline).getAllByText("1 mezizastávka")[0];
-    const stop = within(timeline).getByText("Hrádek zastávka");
-    expect(stop).not.toBeVisible();
-    expandable.closest("details")!.open = true;
-    expect(stop).toBeVisible();
+    const intermediateStops = within(timeline).getAllByRole("list", {
+      name: "Mezizastávky",
+    });
+    expect(
+      within(intermediateStops[0]).getByText("Hrádek zastávka"),
+    ).toBeVisible();
+    expect(
+      within(intermediateStops[1]).getByText("Nový Brod, náměstí"),
+    ).toBeVisible();
     expect(timeline).toHaveTextContent("Příjezd 08:09");
     expect(timeline).toHaveTextContent("Odjezd 08:10");
+    expect(timeline).toHaveTextContent("Pobyt 1 min");
+    expect(screen.getByText("Zpoždění není k dispozici")).toBeVisible();
     expect(
       screen.getByRole("link", { name: copy.backResults }),
     ).toHaveAttribute("href", journeyHref("/", query));

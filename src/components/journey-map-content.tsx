@@ -9,9 +9,11 @@ import { TransportMap } from "./transport-map";
 export function JourneyMapContent({
   connection,
   stops,
+  preview = false,
 }: {
   readonly connection: JourneyConnection;
   readonly stops: readonly PlannerStop[];
+  readonly preview?: boolean;
 }) {
   const names = new Map(stops.map(({ id, name }) => [id, name]));
   const name = (id: StopId) => names.get(id) ?? id;
@@ -19,7 +21,11 @@ export function JourneyMapContent({
     <TransportMap
       connection={connection}
       name={name}
-      journeySheet={<JourneySheet connection={connection} name={name} />}
+      journeySheet={
+        preview ? undefined : (
+          <JourneySheet connection={connection} name={name} />
+        )
+      }
     />
   );
 }

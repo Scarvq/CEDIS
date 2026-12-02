@@ -567,3 +567,45 @@ html body .prototype-modes .live-mode:has(input:focus-visible) {
     display: none;
   }
 }
+
+/* Connection cards use the original route diagram with actual journey names. */
+html body .home--operational .live-card.journey-card {
+  gap: 0.55rem;
+  padding: 0.875rem 1.125rem;
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+}
+html body .home--operational .live-card .journey-times {
+  font-size: clamp(1.125rem, 1.3vw, 1.375rem);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+html body .home--operational .live-card__endpoints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  color: var(--color-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+html body .home--operational .live-card__endpoints > span:not([aria-hidden]) {
+  overflow-wrap: anywhere;
+}
+html body .home--operational .live-card .journey-graphic {
+  margin-block: 0.2rem;
+}
+html body .home--operational .live-card .route-segment::before,
+html body .home--operational .live-card .route-segment::after {
+  height: 0.1875rem;
+}
+html body .home--operational .live-card .live-line {
+  border-radius: 999px;
+}
+@media (hover: hover) {
+  html body .home--operational .live-card.journey-card:hover {
+    background: var(--color-raised);
+    border-color: var(--color-control-line);
+  }
+}
