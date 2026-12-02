@@ -731,12 +731,12 @@ html body .home--operational .planner-title-row h1 {
 }
 html body .home--operational .live-form .search-panel {
   background: var(--color-search-surface);
-  border: 1px solid light-dark(#d4dee6, #263444);
+  border: 1px solid light-dark(#e2dfd8, #263444);
   border-radius: 1.125rem;
   padding: 1.25rem;
 }
 html body .home--operational .live-form .stop-fields {
-  background: light-dark(#f2f5f7, #151f2b);
+  background: light-dark(#f4f2ed, #151f2b);
   border-radius: 0.875rem;
   padding: 1rem 1.125rem;
   margin-bottom: 0.75rem;
@@ -756,9 +756,9 @@ html body .home--operational .live-form .swap-button:hover:not(:disabled) {
 .search-panel .search-disclosure > summary {
   min-height: 3rem;
   padding-inline: 0.875rem;
-  border: 1px solid light-dark(#d4dee6, #263444);
+  border: 1px solid light-dark(#e2dfd8, #263444);
   border-radius: 0.75rem;
-  background: light-dark(#f2f5f7, #151f2b);
+  background: light-dark(#f0eee8, #151f2b);
   font-size: 0.9375rem;
 }
 .search-panel .journey-mode-picker {
@@ -806,14 +806,14 @@ html body .home--operational .live-form .swap-button:hover:not(:disabled) {
 html body .home--operational .search-panel .live-submit {
   min-height: 3.25rem;
   border-radius: 0.8125rem;
-  background: light-dark(var(--brand-navy), #3e6787);
+  background: light-dark(#315f7f, #3e6787);
   box-shadow: none;
 }
 html body .home--operational .search-panel .live-submit:not(:disabled):hover {
-  background: light-dark(#173461, #49789d);
+  background: light-dark(#396e92, #49789d);
 }
 html body .home--operational .search-panel .live-submit:not(:disabled):active {
-  background: light-dark(#0b2450, #355a77);
+  background: light-dark(#294f6b, #355a77);
 }
 html body .home--operational .search-panel .live-options > summary {
   width: 100%;
@@ -830,14 +830,14 @@ html body .home--operational .search-panel .live-options > summary {
 .planner-switch__track {
   flex-basis: 2.5rem;
   height: 1.375rem;
-  background: light-dark(#d4dee6, #263444);
+  background: light-dark(#cad5dd, #263444);
 }
 .planner-switch__track::before {
   flex-basis: 1rem;
   height: 1rem;
 }
 .planner-switch[aria-checked="true"] .planner-switch__track {
-  background: #406b8a;
+  background: light-dark(#477994, #406b8a);
 }
 .planner-switch[aria-checked="true"] .planner-switch__track::before {
   transform: translateX(1rem);
@@ -1267,5 +1267,62 @@ html body .home--operational .search-panel .live-options > summary {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Light surfaces follow the same hierarchy and geometry as the dark planner. */
+.search-panel .journey-mode-picker__choices {
+  background: light-dark(#f0eee8, #0e1722);
+}
+:root[data-theme="light"]
+  .search-panel
+  .journey-mode-picker__choices
+  .journey-filter:is([aria-pressed="true"], :has(:checked)) {
+  font-weight: 750;
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter[data-mode="train"]:is([aria-pressed="true"], :has(:checked)) {
+  background: light-dark(
+    #e4e6f4,
+    color-mix(in srgb, var(--filter-accent) 16%, #0e1722)
+  );
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter[data-mode="bus"]:is([aria-pressed="true"], :has(:checked)) {
+  background: light-dark(
+    #f1e5d4,
+    color-mix(in srgb, var(--filter-accent) 16%, #0e1722)
+  );
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter[data-mode="tram"]:is([aria-pressed="true"], :has(:checked)) {
+  background: light-dark(
+    #f2e3e7,
+    color-mix(in srgb, var(--filter-accent) 16%, #0e1722)
+  );
+}
+
+:root[data-theme="light"] .planner-switch__track::before {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(23 33 43 / 28%);
+}
+
+/* Paper and navy bring the light theme into the CEDIS visual language. */
+:root[data-theme="light"] .connection-page .journey-story__leg {
+  background: #f4f2ed;
+}
+:root[data-theme="light"] .cedis-map-controls button {
+  background: #fcfbf8;
+  border-color: #c9c4b9;
+  color: #29445f;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
   }
 }

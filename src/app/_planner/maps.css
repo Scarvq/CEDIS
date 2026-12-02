@@ -467,11 +467,11 @@
 }
 
 :root[data-theme="light"] .cedis-map-place {
-  color: #37443e;
+  color: #25384a;
   text-shadow:
-    0 1px 2px #eeede6,
-    0 0 4px #eeede6,
-    0 0 4px #eeede6;
+    0 1px 2px #ece9e0,
+    0 0 4px #ece9e0,
+    0 0 4px #ece9e0;
 }
 
 .cedis-map-place[data-visible="true"] {
@@ -536,4 +536,20 @@
   color: var(--color-accent);
   text-decoration: underline;
   pointer-events: auto;
+}
+
+/* Map controls stay legible over both water and land in the light theme. */
+:root[data-theme="light"] .cedis-map-controls button {
+  background: #ffffff;
+  border-color: #b7c7d3;
+  color: #315f7f;
+  box-shadow: 0 2px 6px rgb(34 54 72 / 0.12);
+}
+
+@media (hover: hover) {
+  :root[data-theme="light"] .cedis-map-controls button:hover {
+    background: #e9f0f5;
+    border-color: #91aabb;
+    color: #274d5b;
+  }
 }
