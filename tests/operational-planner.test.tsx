@@ -508,6 +508,9 @@ describe("operational planner", () => {
     expect(workspace()).toHaveAttribute("data-view", "results");
     fireEvent.click(screen.getByRole("button", { name: copy.edit }));
     expect(workspace()).toHaveAttribute("data-view", "form");
+    expect(workspace()).toHaveAttribute("data-state", "idle");
+    expect(document.querySelector(".home-overview")).toBeInTheDocument();
+    expect(origin()).toHaveValue("Hrádek");
     expect(origin()).toHaveFocus();
     expect(screen.getByText(messages.warning)).toBeVisible();
   });
@@ -521,7 +524,8 @@ describe("operational planner", () => {
       name: /08:00.*Detail spojení/,
     });
     fireEvent.change(time(), { target: { value: "09:00" } });
-    expect(workspace()).toHaveAttribute("data-state", "success");
+    expect(workspace()).toHaveAttribute("data-state", "idle");
+    expect(document.querySelector(".home-overview")).toBeInTheDocument();
     expect(card).toBeInTheDocument();
     expect(
       screen.getByText(/08:00/, { selector: ".live-results__query p" }),

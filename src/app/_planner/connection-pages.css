@@ -1326,3 +1326,9 @@ html body .home--operational .search-panel .live-options > summary {
       color 200ms ease;
   }
 }
+
+/* Keep the intermediate section's margins inside its rail segment so adjacent
+   segments meet even when stop rows wrap or grow. */
+.journey-story__intermediate {
+  display: flow-root;
+}

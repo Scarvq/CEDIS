@@ -303,7 +303,9 @@ export function JourneyPlanner({
           const next = addRecentSearch(stored.length ? stored : recent, query);
           writeRecentSearches(next);
           setRecent(next);
-          replaceLocation(journeyHref("/", query));
+          const href = journeyHref("/", query);
+          lastLocation.current = href.split("?")[1] ?? "";
+          history.pushState(null, "", href);
         }
         setOutcome({ kind: "success", query, connections: body.connections });
       } else {
@@ -405,7 +407,7 @@ export function JourneyPlanner({
     <div
       className="live-workspace"
       data-view={view}
-      data-state={outcome.kind}
+      data-state={view === "form" ? "idle" : outcome.kind}
       onPointerDownCapture={() => {
         pointerInput.current = true;
       }}
@@ -774,7 +776,7 @@ export function JourneyPlanner({
         </form>
       </section>
 
-      {outcome.kind === "idle" && (
+      {view === "form" && (
         <HomeOverview
           catalog={catalog}
           recent={recent}
