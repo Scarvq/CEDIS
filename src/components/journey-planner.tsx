@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import {
   type FormEvent,
+  type MouseEvent,
   Suspense,
   useEffect,
   useEffectEvent,
@@ -126,6 +127,9 @@ export function JourneyPlanner({
   const [focusTarget, setFocusTarget] = useState<{ id: string }>();
   const searchRequest = useRef<AbortController | null>(null);
   const lastLocation = useRef("");
+  const optionsMotion = useRef<{ animation: Animation; opening: boolean }>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -244,6 +248,70 @@ export function JourneyPlanner({
     setView("form");
     const first = Object.keys(next)[0] as SearchField | undefined;
     if (first) setFocusTarget({ id: fieldIds[first] });
+  }
+
+  function toggleSearchOptions(event: MouseEvent<HTMLElement>) {
+    const summary = event.currentTarget;
+    const details = summary.closest("details");
+    const content = details?.querySelector<HTMLElement>(
+      ".search-options-motion",
+    );
+    if (!details || !content) return;
+
+    const current = optionsMotion.current;
+    const opening = current ? !current.opening : !details.open;
+    if (
+      !current &&
+      (!content.animate ||
+        !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches)
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    const from = details.open ? content.getBoundingClientRect().height : 0;
+    const opacity = details.open ? getComputedStyle(content).opacity : "0";
+    current?.animation.cancel();
+
+    const settle = () => {
+      if (!opening && content.contains(document.activeElement)) summary.focus();
+      details.open = opening;
+      delete details.dataset.animating;
+      delete details.dataset.closing;
+      optionsMotion.current = null;
+    };
+
+    if (
+      !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      settle();
+      return;
+    }
+
+    // Keep the native disclosure open while its contents shrink. The native
+    // closed state takes over when the animation finishes.
+    details.open = true;
+    details.dataset.animating = "";
+    if (opening) delete details.dataset.closing;
+    else details.dataset.closing = "";
+    const target = opening ? content.getBoundingClientRect().height : 0;
+    const animation = content.animate(
+      [
+        { height: from + "px", opacity },
+        { height: target + "px", opacity: opening ? 1 : 0 },
+      ],
+      {
+        duration: 220,
+        easing: "cubic-bezier(0.25, 0.65, 0.25, 1)",
+        fill: "both",
+      },
+    );
+    optionsMotion.current = { animation, opening };
+    animation.onfinish = () => {
+      if (optionsMotion.current?.animation !== animation) return;
+      settle();
+      animation.cancel();
+    };
   }
 
   function changeTransferLimit(limit: number) {
@@ -712,76 +780,71 @@ export function JourneyPlanner({
             {copy.submit}
           </button>
           <details className="live-options">
-            <summary>
+            <summary onClick={toggleSearchOptions}>
               <Icon name="sliders" />
               {copy.options}
               <Icon name="down" />
             </summary>
-            <div className="disclosure-slide">
-              <div className="disclosure-clip">
-                <div className="live-options__body">
-                  <button
-                    type="button"
-                    className="planner-switch"
-                    role="switch"
-                    aria-checked={maxTransfers === 0}
-                    onClick={() =>
-                      changeTransferLimit(
-                        maxTransfers === 0 ? previousTransferLimit.current : 0,
-                      )
-                    }
-                  >
-                    <span>{copy.direct}</span>
-                    <span
-                      className="planner-switch__track"
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div className="live-schedule">
-                    <div className="live-field">
-                      <label htmlFor={fieldIds.maxTransfers}>
-                        {copy.transfers}
-                      </label>
-                      <select
-                        id={fieldIds.maxTransfers}
-                        value={maxTransfers}
-                        aria-describedby={errorId("maxTransfers")}
-                        aria-invalid={errors.maxTransfers ? true : undefined}
-                        onChange={({ currentTarget }) =>
-                          changeTransferLimit(Number(currentTarget.value))
-                        }
-                      >
-                        {[0, 1, 2].map((limit) => (
-                          <option key={limit} value={limit}>
-                            {limit === 0 ? copy.direct : limit}
-                          </option>
-                        ))}
-                        <option value={maxPlannerTransfers}>
-                          {copy.unlimited}
+            <div className="search-options-motion">
+              <div className="live-options__body">
+                <button
+                  type="button"
+                  className="planner-switch"
+                  role="switch"
+                  aria-checked={maxTransfers === 0}
+                  onClick={() =>
+                    changeTransferLimit(
+                      maxTransfers === 0 ? previousTransferLimit.current : 0,
+                    )
+                  }
+                >
+                  <span>{copy.direct}</span>
+                  <span className="planner-switch__track" aria-hidden="true" />
+                </button>
+                <div className="live-schedule">
+                  <div className="live-field">
+                    <label htmlFor={fieldIds.maxTransfers}>
+                      {copy.transfers}
+                    </label>
+                    <select
+                      id={fieldIds.maxTransfers}
+                      value={maxTransfers}
+                      aria-describedby={errorId("maxTransfers")}
+                      aria-invalid={errors.maxTransfers ? true : undefined}
+                      onChange={({ currentTarget }) =>
+                        changeTransferLimit(Number(currentTarget.value))
+                      }
+                    >
+                      {[0, 1, 2].map((limit) => (
+                        <option key={limit} value={limit}>
+                          {limit === 0 ? copy.direct : limit}
                         </option>
-                      </select>
-                      {fieldError("maxTransfers")}
-                    </div>
-                    <div className="live-field">
-                      <label htmlFor={fieldIds.maxResults}>{copy.limit}</label>
-                      <select
-                        id={fieldIds.maxResults}
-                        value={maxResults}
-                        aria-describedby={errorId("maxResults")}
-                        aria-invalid={errors.maxResults ? true : undefined}
-                        onChange={({ currentTarget }) => {
-                          change("maxResults");
-                          setMaxResults(Number(currentTarget.value));
-                        }}
-                      >
-                        {[5, 10, 20].map((limit) => (
-                          <option key={limit} value={limit}>
-                            {limit}
-                          </option>
-                        ))}
-                      </select>
-                      {fieldError("maxResults")}
-                    </div>
+                      ))}
+                      <option value={maxPlannerTransfers}>
+                        {copy.unlimited}
+                      </option>
+                    </select>
+                    {fieldError("maxTransfers")}
+                  </div>
+                  <div className="live-field">
+                    <label htmlFor={fieldIds.maxResults}>{copy.limit}</label>
+                    <select
+                      id={fieldIds.maxResults}
+                      value={maxResults}
+                      aria-describedby={errorId("maxResults")}
+                      aria-invalid={errors.maxResults ? true : undefined}
+                      onChange={({ currentTarget }) => {
+                        change("maxResults");
+                        setMaxResults(Number(currentTarget.value));
+                      }}
+                    >
+                      {[5, 10, 20].map((limit) => (
+                        <option key={limit} value={limit}>
+                          {limit}
+                        </option>
+                      ))}
+                    </select>
+                    {fieldError("maxResults")}
                   </div>
                 </div>
               </div>

@@ -1464,13 +1464,20 @@ html body .home--operational .search-panel .live-options > summary {
   display: inline-flex;
 }
 
+.live-options[data-animating] > .search-options-motion {
+  overflow: clip;
+}
+.search-panel .live-options[data-closing] > summary svg:last-child {
+  transform: none;
+}
+
 /* Transitions use the native disclosure state and follow the content's
    intrinsic height, including when a stop name or an option wraps. */
 @media (prefers-reduced-motion: no-preference) {
   @supports selector(details::details-content) {
     /* The browser still hides closed disclosures. Where supported, delay
        that native hide just long enough for the height transition to finish. */
-    :is(.live-options, .cedis-map-stop-list)::details-content {
+    .cedis-map-stop-list::details-content {
       transition: content-visibility var(--motion-content) allow-discrete;
     }
     .disclosure-slide {
@@ -1483,7 +1490,7 @@ html body .home--operational .search-panel .live-options > summary {
         opacity var(--motion-standard) var(--motion-settle),
         visibility var(--motion-content);
     }
-    :is(.live-options, .cedis-map-stop-list)[open] > .disclosure-slide {
+    .cedis-map-stop-list[open] > .disclosure-slide {
       grid-template-rows: minmax(0, 1fr);
       opacity: 1;
       visibility: visible;
@@ -1493,7 +1500,7 @@ html body .home--operational .search-panel .live-options > summary {
       overflow: clip;
       overflow-clip-margin: 4px;
     }
-    :is(.live-options, .cedis-map-stop-list):not([open]) > .disclosure-slide {
+    .cedis-map-stop-list:not([open]) > .disclosure-slide {
       pointer-events: none;
       interactivity: inert;
     }
