@@ -57,16 +57,21 @@ describe("CEDIS shell", () => {
       "aria-current",
       "page",
     );
-    expect(nav.getByRole("link", { name: "Uložené" })).toHaveAttribute(
+    expect(nav.getByRole("link", { name: "Odjezdy" })).toHaveAttribute(
       "href",
-      "/ulozene",
+      "/odjezdy",
     );
-    expect(nav.getByRole("link", { name: "Osobní" })).toHaveAttribute(
+    expect(nav.getByRole("link", { name: "Mapa regionu" })).toHaveAttribute(
+      "href",
+      "/mapa",
+    );
+    expect(nav.getByRole("link", { name: "Nastavení" })).toHaveAttribute(
       "href",
       "/osobni",
     );
-    expect(nav.getByRole("button", { name: "Odjezdy" })).toBeDisabled();
-    expect(nav.getByRole("button", { name: "Jízdenky" })).toBeDisabled();
+    expect(
+      nav.queryByRole("button", { name: "Jízdenky" }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps the warning and explains the demo data on the About screen", () => {
@@ -82,7 +87,7 @@ describe("CEDIS shell", () => {
     expect(screen.getByText(messages.warning)).toBeVisible();
     expect(
       screen.queryByRole("navigation", { name: messages.navigation.label }),
-    ).not.toBeInTheDocument();
+    ).toBeInTheDocument();
   });
 });
 
@@ -159,13 +164,13 @@ describe("fictional results and details", () => {
 describe("personal preview", () => {
   it("labels the fictional profile and keeps account tools unavailable", () => {
     render(<PersonalPage />);
+    expect(screen.getByRole("heading", { name: "Nastavení" })).toBeVisible();
     expect(
-      screen.getByRole("region", { name: "Ukázka profilu" }),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Upravit" })).toBeDisabled();
+      screen.getByRole("link", { name: "Informace o CEDIS" }),
+    ).toHaveAttribute("href", "/o-cedis");
     expect(
-      screen.getByRole("button", { name: /Platební metody/ }),
-    ).toBeDisabled();
+      screen.queryByRole("button", { name: /Platební metody/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("switches from the reference's dark theme to light and saves both choices", () => {

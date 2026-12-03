@@ -234,6 +234,11 @@ export function JourneyPlanner({
   }
 
   function showFieldErrors(next: FieldErrors) {
+    if (next.serviceDate || next.departureFromMinutes) {
+      const disclosure =
+        document.querySelector<HTMLDetailsElement>(".search-disclosure");
+      if (disclosure) disclosure.open = true;
+    }
     setErrors(next);
     setView("form");
     const first = Object.keys(next)[0] as SearchField | undefined;

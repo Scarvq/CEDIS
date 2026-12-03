@@ -10,11 +10,10 @@ import { ThemeToggle } from "./theme-toggle";
 const { navigation } = messages;
 const tabs = [
   { href: "/", label: navigation.planner, icon: "search" },
-  { label: navigation.departures, icon: "departures" },
-  { label: navigation.tickets, icon: "ticket" },
-  { href: "/ulozene", label: navigation.saved, icon: "bookmark" },
-  { href: "/osobni", label: navigation.personal, icon: "person" },
-] satisfies readonly { href?: string; label: string; icon: IconName }[];
+  { href: "/odjezdy", label: navigation.departures, icon: "departures" },
+  { href: "/mapa", label: messages.maps.title, icon: "map" },
+  { href: "/osobni", label: "Nastavení", icon: "person" },
+] satisfies readonly { href: string; label: string; icon: IconName }[];
 
 export function SiteNavigation() {
   const pathname = usePathname();
@@ -25,7 +24,9 @@ export function SiteNavigation() {
     pathname !== "/" &&
     pathname !== "/ulozene" &&
     pathname !== "/osobni" &&
-    pathname !== "/mapa"
+    pathname !== "/mapa" &&
+    pathname !== "/odjezdy" &&
+    pathname !== "/o-cedis"
   )
     return null;
 
@@ -73,14 +74,6 @@ export function SiteNavigation() {
         })}
       </nav>
       <div className="toolbar-actions">
-        <Link
-          className="toolbar-map"
-          href="/mapa"
-          aria-current={pathname === "/mapa" ? "page" : undefined}
-        >
-          <Icon name="map" />
-          <span>{messages.maps.title}</span>
-        </Link>
         <ThemeToggle />
       </div>
     </div>

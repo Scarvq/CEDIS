@@ -21,6 +21,13 @@ export default function AboutPage() {
         <h2 id="version-title">Verze</h2>
         <p>CEDIS 0.1.0 · demonstrační verze</p>
       </section>
+      <section className="about-section">
+        <h2>Soukromí</h2>
+        <p>
+          Volba vzhledu a nedávná hledání se ukládají ve vašem prohlížeči.
+          Aplikace nepoužívá účet.
+        </p>
+      </section>
       <section className="about-credit" aria-labelledby="development-credit">
         <h2 id="development-credit">
           Počáteční vývoj a pomoc s architekturou — GPT-5.6 Sol

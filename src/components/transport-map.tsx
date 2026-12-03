@@ -33,6 +33,25 @@ export function TransportMap({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lineCode, setLineCode] = useState("");
+  const [modeFilter, setModeFilter] = useState("");
+  const visibleNetwork = useMemo(() => {
+    if (!network || !modeFilter || connection) return network;
+    return {
+      ...network,
+      routes: featureCollection(
+        network.routes.features.filter(
+          (route) => route.properties.mode === modeFilter,
+        ),
+      ),
+      stops: featureCollection(
+        network.stops.features.filter((stop) =>
+          stop.properties.modes.includes(
+            modeFilter as (typeof plannerModes)[number],
+          ),
+        ),
+      ),
+    };
+  }, [network, modeFilter, connection]);
   const [selection, setSelection] = useState<{
     scope: string;
     stopId: StopId;
@@ -55,7 +74,9 @@ export function TransportMap({
   const scope = connection?.id ?? "network";
   const lines = [
     ...new Set(
-      network?.routes.features.map(({ properties }) => properties.lineCode),
+      visibleNetwork?.routes.features.map(
+        ({ properties }) => properties.lineCode,
+      ),
     ),
   ].sort((a, b) => a.localeCompare(b, "cs", { numeric: true }));
   const selected = selection?.scope === scope ? selection.stopId : undefined;
@@ -126,7 +147,7 @@ export function TransportMap({
   const lineStops = new Set(
     drawing.lines.features.flatMap(({ properties }) => properties.stopIds),
   );
-  const listedStops = network?.stops.features.filter(
+  const listedStops = visibleNetwork?.stops.features.filter(
     ({ id }) => connection || !lineCode || lineStops.has(id),
   );
 
@@ -155,6 +176,26 @@ export function TransportMap({
             Geografie demonstračního regionu je fiktivní.
           </p>
         </div>
+        {!connection && (
+          <label className="transport-map__line">
+            Druh dopravy
+            <select
+              value={modeFilter}
+              onChange={(event) => {
+                setModeFilter(event.currentTarget.value);
+                setLineCode("");
+                setSelection(undefined);
+              }}
+            >
+              <option value="">Vše</option>
+              {plannerModes.map((mode) => (
+                <option key={mode} value={mode}>
+                  {timetable[mode]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {!connection && lines.length > 0 && (
           <label className="transport-map__line">
             Zvýraznit linku
@@ -175,7 +216,7 @@ export function TransportMap({
       <div className="cedis-map-stage">
         {network && !noGeometry ? (
           <MapCanvas
-            network={network}
+            network={visibleNetwork ?? network}
             drawing={drawing}
             selected={selected}
             onSelect={chooseStop}
