@@ -253,53 +253,48 @@ export function JourneyPlanner({
   function toggleSearchOptions(event: MouseEvent<HTMLElement>) {
     const summary = event.currentTarget;
     const details = summary.closest("details");
+    const form = details?.closest("form");
     const content = details?.querySelector<HTMLElement>(
       ".search-options-motion",
     );
-    if (!details || !content) return;
+    if (!details || !form || !content) return;
 
     const current = optionsMotion.current;
     const opening = current ? !current.opening : !details.open;
-    if (
-      !current &&
-      (!content.animate ||
-        !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches)
-    ) {
-      return;
-    }
+    const animate =
+      typeof form.animate === "function" &&
+      window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches;
+    if (!current && !animate) return;
 
     event.preventDefault();
-    const from = details.open ? content.getBoundingClientRect().height : 0;
-    const opacity = details.open ? getComputedStyle(content).opacity : "0";
+    const from = form.getBoundingClientRect().height;
     current?.animation.cancel();
 
     const settle = () => {
       if (!opening && content.contains(document.activeElement)) summary.focus();
       details.open = opening;
-      delete details.dataset.animating;
+      delete form.dataset.animatingOptions;
       delete details.dataset.closing;
       optionsMotion.current = null;
     };
 
-    if (
-      !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches
-    ) {
+    if (!animate) {
       settle();
       return;
     }
 
-    // Keep the native disclosure open while its contents shrink. The native
-    // closed state takes over when the animation finishes.
+    // Animate the outer card and clip the options as its bottom edge moves.
+    // The native disclosure hides the controls when the card finishes closing.
     details.open = true;
-    details.dataset.animating = "";
+    form.dataset.animatingOptions = "";
     if (opening) delete details.dataset.closing;
     else details.dataset.closing = "";
-    const target = opening ? content.getBoundingClientRect().height : 0;
-    const animation = content.animate(
-      [
-        { height: from + "px", opacity },
-        { height: target + "px", opacity: opening ? 1 : 0 },
-      ],
+    const expanded = form.getBoundingClientRect().height;
+    const target = opening
+      ? expanded
+      : expanded - content.getBoundingClientRect().height;
+    const animation = form.animate(
+      [{ height: from + "px" }, { height: target + "px" }],
       {
         duration: 220,
         easing: "cubic-bezier(0.25, 0.65, 0.25, 1)",

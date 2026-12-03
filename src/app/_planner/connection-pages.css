@@ -1464,7 +1464,7 @@ html body .home--operational .search-panel .live-options > summary {
   display: inline-flex;
 }
 
-.live-options[data-animating] > .search-options-motion {
+.search-panel[data-animating-options] {
   overflow: clip;
 }
 .search-panel .live-options[data-closing] > summary svg:last-child {
