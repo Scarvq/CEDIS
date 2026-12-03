@@ -1266,7 +1266,7 @@ html body .home--operational .search-panel .live-options > summary {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -1372,5 +1372,154 @@ html body .home--operational .search-panel .live-options > summary {
 @media (prefers-reduced-motion: no-preference) {
   .connection-page__map-preview .cedis-map-stop-list[open] > :not(summary) {
     animation: cedis-reveal 180ms var(--motion-ease) both;
+  }
+}
+
+/* Motion applies to mounted content and real state changes, never the layout grid. */
+@media (prefers-reduced-motion: no-preference) {
+  .live-workspace[data-view="results"] .live-results__header,
+  .tickets-screen,
+  .personal-screen,
+  .region-map-page > header {
+    animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
+  }
+  .live-cards > li {
+    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+  }
+  .live-cards > li:nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .live-cards > li:nth-child(3) {
+    animation-delay: 70ms;
+  }
+  .live-cards > li:nth-child(n + 4) {
+    animation-delay: 100ms;
+  }
+  .connection-page__summary {
+    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+  }
+  .connection-page__itinerary {
+    animation: cedis-motion-enter 240ms 35ms var(--motion-ease) backwards;
+  }
+  .connection-page .journey-story__endpoint::after,
+  .connection-page .journey-story__intermediate::before {
+    transform-origin: top;
+    animation: cedis-rail-reveal 260ms var(--motion-ease) backwards;
+  }
+  .connection-page .journey-story__endpoint::before {
+    animation: cedis-node-reveal 160ms 50ms var(--motion-ease) backwards;
+  }
+  .connection-page .journey-story__time,
+  .connection-page .journey-story__stop,
+  .connection-page .journey-story__intermediate ol {
+    animation: cedis-stop-reveal 200ms 40ms var(--motion-ease) backwards;
+  }
+  .connection-page .journey-story__transfer {
+    animation: cedis-motion-enter 200ms 50ms var(--motion-ease) backwards;
+  }
+  .search-panel .journey-mode-picker__choices .journey-filter {
+    transition:
+      background-color 180ms var(--motion-ease),
+      color 180ms var(--motion-ease),
+      box-shadow 180ms var(--motion-ease);
+  }
+  .home--operational .search-panel .live-submit {
+    transition:
+      transform 120ms var(--motion-ease),
+      background-color 120ms var(--motion-ease);
+  }
+  .home--operational .search-panel .live-submit:not(:disabled):active {
+    transform: scale(0.98);
+  }
+  .swap-motion {
+    display: inline-flex;
+  }
+  .swap-motion[data-swapped="true"] {
+    animation: cedis-swap 200ms var(--motion-ease);
+  }
+  .search-panel .live-options[open] .live-options__body,
+  .connection-page__map-preview .cedis-map-stop-list[open] > :not(summary) {
+    animation: cedis-disclosure 180ms var(--motion-ease) backwards;
+  }
+  .region-map-page .cedis-map-stage {
+    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+  }
+  .departures-screen .departure-board > li {
+    animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
+  }
+  html.theme-transitioning body,
+  html.theme-transitioning .site-toolbar,
+  html.theme-transitioning .dock,
+  html.theme-transitioning .search-panel,
+  html.theme-transitioning .journey-card,
+  html.theme-transitioning .journey-story__leg,
+  html.theme-transitioning .connection-page__summary,
+  html.theme-transitioning .tickets-empty,
+  html.theme-transitioning .cedis-map-stop-list {
+    transition:
+      background-color 220ms var(--motion-ease),
+      color 220ms var(--motion-ease),
+      border-color 220ms var(--motion-ease);
+  }
+  @media (hover: hover) {
+    .home--operational .live-card.journey-card:hover {
+      transform: translateY(-1px);
+    }
+  }
+}
+@keyframes cedis-motion-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cedis-rail-reveal {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes cedis-node-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cedis-stop-reveal {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cedis-swap {
+  from {
+    transform: rotate(0);
+  }
+  to {
+    transform: rotate(180deg);
+  }
+}
+@keyframes cedis-disclosure {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

@@ -421,6 +421,18 @@ export function MapCanvas({
           for (const mode of plannerModes) {
             renderer.setPaintProperty(
               "network-" + mode,
+              "line-opacity-transition",
+              {
+                duration: window.matchMedia?.(
+                  "(prefers-reduced-motion: reduce)",
+                ).matches
+                  ? 0
+                  : 180,
+                delay: 0,
+              },
+            );
+            renderer.setPaintProperty(
+              "network-" + mode,
               "line-opacity",
               view.id ? 0.34 : 0.68,
             );

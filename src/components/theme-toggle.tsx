@@ -16,7 +16,18 @@ function isDark() {
   return document.documentElement.dataset.theme !== "light";
 }
 
+let transitionTimer: ReturnType<typeof setTimeout> | undefined;
+
 function toggleTheme() {
+  const root = document.documentElement;
+  root.classList.add("theme-transitioning");
+  // Commit the starting colours before changing the theme attributes.
+  getComputedStyle(document.body).getPropertyValue("background-color");
+  clearTimeout(transitionTimer);
+  transitionTimer = setTimeout(
+    () => root.classList.remove("theme-transitioning"),
+    240,
+  );
   const theme = isDark() ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
   try {

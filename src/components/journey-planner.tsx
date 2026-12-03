@@ -115,6 +115,7 @@ export function JourneyPlanner({
   const [destination, setDestination] = useState<StopSelection>({ text: "" });
   const [departure, setDeparture] = useState({ date: "", time: "" });
   const pointerInput = useRef(false);
+  const [swapCount, setSwapCount] = useState(0);
   const [modes, setModes] = useState<readonly TransportMode[]>(plannerModes);
   const [maxTransfers, setMaxTransfers] = useState(maxPlannerTransfers);
   const previousTransferLimit = useRef(maxPlannerTransfers);
@@ -468,9 +469,16 @@ export function JourneyPlanner({
                 change("fromStopId", "toStopId");
                 setOrigin(destination);
                 setDestination(origin);
+                setSwapCount((count) => count + 1);
               }}
             >
-              <Icon name="swap" />
+              <span
+                className="swap-motion"
+                key={swapCount}
+                data-swapped={swapCount > 0}
+              >
+                <Icon name="swap" />
+              </span>
             </button>
           </div>
           <p id="planner-stop-hint" className="sr-only">

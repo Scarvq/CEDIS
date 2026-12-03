@@ -192,6 +192,14 @@ describe("personal preview", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("clears the temporary theme transition after a change", async () => {
+    render(<PersonalPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Tmavý režim" }));
+    expect(document.documentElement).toHaveClass("theme-transitioning");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(document.documentElement).not.toHaveClass("theme-transitioning");
+  });
+
   it("switches from the reference's dark theme to light and saves both choices", () => {
     render(<PersonalPage />);
     fireEvent.click(screen.getByText("Nastavení"));
