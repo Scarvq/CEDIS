@@ -338,60 +338,64 @@ export function TransportMap({
               ? "Zastávky linky " + lineCode
               : copy.stops}
         </summary>
-        <div className="disclosure-clip">
-          <div className="cedis-map-stop-list__body">
-            {connection ? (
-              <ol className="cedis-map-calls">
-                {connection.legs.map((leg) => (
-                  <li key={leg.tripId}>
-                    <h3
-                      className="cedis-map-call-line"
-                      data-mode={modeColor(leg.mode)}
-                    >
-                      <ModeIcon mode={leg.mode} />
-                      {timetable[leg.mode]} · {leg.lineCode}
-                    </h3>
-                    <ol>
-                      {legCalls(leg).map(({ stopId, arrival, departure }) => (
-                        <li className="cedis-map-call" key={stopId}>
-                          <div>
-                            {stopButton(stopId)}
-                            {drawing.roles.get(stopId) === "transfer" && (
-                              <span className="map-call-transfer">
-                                {copy.transfer}
-                              </span>
-                            )}
-                          </div>
-                          <div className="cedis-map-call-times">
-                            {arrival != null && (
-                              <span>
-                                {timetable.to} {formatServiceMinute(arrival)}
-                              </span>
-                            )}
-                            {departure != null && (
-                              <span>
-                                {timetable.from}{" "}
-                                {formatServiceMinute(departure)}
-                              </span>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              networkList
-            )}
+        <div className="disclosure-slide">
+          <div className="disclosure-clip">
+            <div className="cedis-map-stop-list__body">
+              {connection ? (
+                <ol className="cedis-map-calls">
+                  {connection.legs.map((leg) => (
+                    <li key={leg.tripId}>
+                      <h3
+                        className="cedis-map-call-line"
+                        data-mode={modeColor(leg.mode)}
+                      >
+                        <ModeIcon mode={leg.mode} />
+                        {timetable[leg.mode]} · {leg.lineCode}
+                      </h3>
+                      <ol>
+                        {legCalls(leg).map(({ stopId, arrival, departure }) => (
+                          <li className="cedis-map-call" key={stopId}>
+                            <div>
+                              {stopButton(stopId)}
+                              {drawing.roles.get(stopId) === "transfer" && (
+                                <span className="map-call-transfer">
+                                  {copy.transfer}
+                                </span>
+                              )}
+                            </div>
+                            <div className="cedis-map-call-times">
+                              {arrival != null && (
+                                <span>
+                                  {timetable.to} {formatServiceMinute(arrival)}
+                                </span>
+                              )}
+                              {departure != null && (
+                                <span>
+                                  {timetable.from}{" "}
+                                  {formatServiceMinute(departure)}
+                                </span>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                networkList
+              )}
+            </div>
           </div>
         </div>
       </details>
       {connection && network && !noGeometry && (
         <details className="cedis-map-stop-list">
           <summary>{copy.stops}</summary>
-          <div className="disclosure-clip">
-            <div className="cedis-map-stop-list__body">{networkList}</div>
+          <div className="disclosure-slide">
+            <div className="disclosure-clip">
+              <div className="cedis-map-stop-list__body">{networkList}</div>
+            </div>
           </div>
         </details>
       )}

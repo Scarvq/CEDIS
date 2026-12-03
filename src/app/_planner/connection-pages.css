@@ -1470,8 +1470,12 @@ html body .home--operational .search-panel .live-options > summary {
   @supports selector(details::details-content) {
     :is(.live-options, .cedis-map-stop-list)::details-content {
       content-visibility: visible;
+    }
+    /* Use a real grid container so the browser's disclosure wrapper cannot
+       reserve the expanded height when the options are closed. */
+    .disclosure-slide {
       display: grid;
-      grid-template-rows: 0fr;
+      grid-template-rows: minmax(0, 0fr);
       opacity: 0;
       visibility: hidden;
       transition:
@@ -1479,8 +1483,8 @@ html body .home--operational .search-panel .live-options > summary {
         opacity var(--motion-standard) var(--motion-settle),
         visibility var(--motion-content);
     }
-    :is(.live-options, .cedis-map-stop-list)[open]::details-content {
-      grid-template-rows: 1fr;
+    :is(.live-options, .cedis-map-stop-list)[open] > .disclosure-slide {
+      grid-template-rows: minmax(0, 1fr);
       opacity: 1;
       visibility: visible;
     }
@@ -1489,7 +1493,7 @@ html body .home--operational .search-panel .live-options > summary {
       overflow: clip;
       overflow-clip-margin: 4px;
     }
-    :is(.live-options, .cedis-map-stop-list):not([open]) > .disclosure-clip {
+    :is(.live-options, .cedis-map-stop-list):not([open]) > .disclosure-slide {
       pointer-events: none;
       interactivity: inert;
     }
