@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AboutPage from "../src/app/o-cedis/page";
 import PersonalPage from "../src/app/osobni/page";
+import TicketsPage from "../src/app/jizdenky/page";
 import PlannerPage from "../src/app/page";
 import DetailPage from "../src/app/spojeni/[id]/page";
 import ResultsPage from "../src/app/spojeni/page";
@@ -69,9 +70,27 @@ describe("CEDIS shell", () => {
       "href",
       "/osobni",
     );
+    expect(nav.getByRole("link", { name: "Jízdenky" })).toHaveAttribute(
+      "href",
+      "/jizdenky",
+    );
+  });
+
+  it("shows the tickets destination as active and explains the demo limitation", () => {
+    usePathname.mockReturnValue("/jizdenky");
+    render(
+      <AppShell>
+        <TicketsPage />
+      </AppShell>,
+    );
+    expect(screen.getByRole("link", { name: "Jízdenky" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(
-      nav.queryByRole("button", { name: "Jízdenky" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("heading", { name: "Moje jízdenky" }),
+    ).toBeVisible();
+    expect(screen.getByText(/Nákup jízdenek zatím není/)).toBeVisible();
   });
 
   it("keeps the warning and explains the demo data on the About screen", () => {

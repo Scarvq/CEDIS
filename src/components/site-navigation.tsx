@@ -11,6 +11,7 @@ const { navigation } = messages;
 const tabs = [
   { href: "/", label: navigation.planner, icon: "search" },
   { href: "/odjezdy", label: navigation.departures, icon: "departures" },
+  { href: "/jizdenky", label: navigation.tickets, icon: "ticket" },
   { href: "/mapa", label: messages.maps.title, icon: "map" },
   { href: "/osobni", label: "Nastavení", icon: "person" },
 ] satisfies readonly { href: string; label: string; icon: IconName }[];
@@ -26,6 +27,7 @@ export function SiteNavigation() {
     pathname !== "/osobni" &&
     pathname !== "/mapa" &&
     pathname !== "/odjezdy" &&
+    pathname !== "/jizdenky" &&
     pathname !== "/o-cedis"
   )
     return null;

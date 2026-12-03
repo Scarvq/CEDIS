@@ -1332,3 +1332,45 @@ html body .home--operational .search-panel .live-options > summary {
 .journey-story__intermediate {
   display: flow-root;
 }
+
+/* Separate the route and region disclosures below the map preview. */
+.connection-page__map-preview .transport-map__context {
+  margin-block-end: 0;
+}
+.connection-page__map-preview .cedis-map-stop-list:first-of-type {
+  margin-block-start: 1.25rem;
+}
+.connection-page__map-preview .cedis-map-stop-list + .cedis-map-stop-list {
+  margin-block-start: 0.5rem;
+}
+.connection-page__map-preview .cedis-map-stop-list:first-of-type > summary {
+  color: var(--color-ink);
+  font-weight: 720;
+}
+.connection-page__map-preview .cedis-map-stop-list > summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .connection-page__map-preview .cedis-map-stop-list > summary:hover {
+    background: var(--color-raised);
+  }
+}
+@media (min-width: 48rem) {
+  .connection-page__map-preview .cedis-map-stop-list + .cedis-map-stop-list {
+    margin-block-start: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .connection-page__map-preview .cedis-map-stop-list > summary {
+    transition:
+      background-color 140ms var(--motion-ease),
+      color 140ms var(--motion-ease);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .connection-page__map-preview .cedis-map-stop-list[open] > :not(summary) {
+    animation: cedis-reveal 180ms var(--motion-ease) both;
+  }
+}
