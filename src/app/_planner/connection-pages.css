@@ -1468,11 +1468,11 @@ html body .home--operational .search-panel .live-options > summary {
    intrinsic height, including when a stop name or an option wraps. */
 @media (prefers-reduced-motion: no-preference) {
   @supports selector(details::details-content) {
+    /* The browser still hides closed disclosures. Where supported, delay
+       that native hide just long enough for the height transition to finish. */
     :is(.live-options, .cedis-map-stop-list)::details-content {
-      content-visibility: visible;
+      transition: content-visibility var(--motion-content) allow-discrete;
     }
-    /* Use a real grid container so the browser's disclosure wrapper cannot
-       reserve the expanded height when the options are closed. */
     .disclosure-slide {
       display: grid;
       grid-template-rows: minmax(0, 0fr);
