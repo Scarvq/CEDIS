@@ -228,10 +228,6 @@ html body .home--operational .live-options__body .live-field select {
       transform var(--motion-fast) var(--motion-ease),
       background-color var(--motion-fast) var(--motion-ease);
   }
-
-  .search-panel .live-options[open] .live-options__body {
-    animation: cedis-reveal var(--motion-standard) var(--motion-ease) both;
-  }
 }
 
 .home-map-preview {
@@ -1369,12 +1365,6 @@ html body .home--operational .search-panel .live-options > summary {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .connection-page__map-preview .cedis-map-stop-list[open] > :not(summary) {
-    animation: cedis-reveal 180ms var(--motion-ease) both;
-  }
-}
-
 /* Motion applies to mounted content and real state changes, never the layout grid. */
 @media (prefers-reduced-motion: no-preference) {
   .live-workspace[data-view="results"] .live-results__header,
@@ -1384,35 +1374,30 @@ html body .home--operational .search-panel .live-options > summary {
     animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
   }
   .live-cards > li {
-    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+      backwards;
   }
   .live-cards > li:nth-child(2) {
-    animation-delay: 35ms;
+    animation-delay: 24ms;
   }
   .live-cards > li:nth-child(3) {
-    animation-delay: 70ms;
+    animation-delay: 48ms;
   }
   .live-cards > li:nth-child(n + 4) {
-    animation-delay: 100ms;
+    animation-delay: 72ms;
   }
   .connection-page__summary {
-    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+      backwards;
   }
   .connection-page__itinerary {
-    animation: cedis-motion-enter 240ms 35ms var(--motion-ease) backwards;
+    animation: cedis-motion-enter var(--motion-content) 24ms
+      var(--motion-settle) backwards;
   }
   .connection-page .journey-story__endpoint::after,
   .connection-page .journey-story__intermediate::before {
-    transform-origin: top;
-    animation: cedis-rail-reveal 260ms var(--motion-ease) backwards;
-  }
-  .connection-page .journey-story__endpoint::before {
-    animation: cedis-node-reveal 160ms 50ms var(--motion-ease) backwards;
-  }
-  .connection-page .journey-story__time,
-  .connection-page .journey-story__stop,
-  .connection-page .journey-story__intermediate ol {
-    animation: cedis-stop-reveal 200ms 40ms var(--motion-ease) backwards;
+    animation: cedis-rail-fade var(--motion-content) var(--motion-settle)
+      backwards;
   }
   .connection-page .journey-story__transfer {
     animation: cedis-motion-enter 200ms 50ms var(--motion-ease) backwards;
@@ -1432,17 +1417,17 @@ html body .home--operational .search-panel .live-options > summary {
     transform: scale(0.98);
   }
   .swap-motion {
-    display: inline-flex;
+    transition: rotate var(--motion-standard) var(--motion-settle);
   }
-  .swap-motion[data-swapped="true"] {
-    animation: cedis-swap 200ms var(--motion-ease);
+  .search-panel .live-options > summary svg:last-child {
+    transition: transform var(--motion-standard) var(--motion-settle);
   }
-  .search-panel .live-options[open] .live-options__body,
-  .connection-page__map-preview .cedis-map-stop-list[open] > :not(summary) {
-    animation: cedis-disclosure 180ms var(--motion-ease) backwards;
+  .cedis-map-stop-list > summary::before {
+    transition: rotate var(--motion-standard) var(--motion-settle);
   }
   .region-map-page .cedis-map-stage {
-    animation: cedis-motion-enter 240ms var(--motion-ease) backwards;
+    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+      backwards;
   }
   .departures-screen .departure-board > li {
     animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
@@ -1467,59 +1452,55 @@ html body .home--operational .search-panel .live-options > summary {
     }
   }
 }
+.swap-motion {
+  display: inline-flex;
+}
+
+/* Transitions use the native disclosure state and follow the content's
+   intrinsic height, including when a stop name or an option wraps. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(details::details-content) {
+    :is(.live-options, .cedis-map-stop-list)::details-content {
+      content-visibility: visible;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        grid-template-rows var(--motion-content) var(--motion-settle),
+        opacity var(--motion-standard) var(--motion-settle),
+        visibility var(--motion-content);
+    }
+    :is(.live-options, .cedis-map-stop-list)[open]::details-content {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      visibility: visible;
+    }
+    .disclosure-clip {
+      min-block-size: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+    }
+    :is(.live-options, .cedis-map-stop-list):not([open]) > .disclosure-clip {
+      pointer-events: none;
+      interactivity: inert;
+    }
+  }
+}
+
 @keyframes cedis-motion-enter {
   from {
-    opacity: 0;
-    transform: translateY(8px);
+    opacity: 0.2;
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-@keyframes cedis-rail-reveal {
+
+@keyframes cedis-rail-fade {
   from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-@keyframes cedis-node-reveal {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-@keyframes cedis-stop-reveal {
-  from {
-    opacity: 0;
-    transform: translateX(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@keyframes cedis-swap {
-  from {
-    transform: rotate(0);
-  }
-  to {
-    transform: rotate(180deg);
-  }
-}
-@keyframes cedis-disclosure {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    opacity: 0.25;
   }
 }

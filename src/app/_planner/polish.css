@@ -156,13 +156,8 @@
     transform: scale(0.98);
   }
 
-  .swap-button svg,
   .live-options summary svg:last-child {
     transition: transform var(--motion-panel) var(--motion-ease);
-  }
-
-  .swap-button:active svg {
-    transform: rotate(180deg);
   }
 
   .planner-stop__popup:not([hidden]),
@@ -171,8 +166,7 @@
     animation: cedis-enter var(--motion-panel) var(--motion-ease) both;
   }
 
-  .live-options[open] fieldset,
-  .cedis-map-stop-list[open] > :not(summary) {
+  .live-options[open] fieldset {
     animation: cedis-reveal var(--motion-panel) var(--motion-ease) both;
   }
 }

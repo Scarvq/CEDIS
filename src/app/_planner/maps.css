@@ -326,8 +326,22 @@
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 680;
+  list-style: none;
 }
-.cedis-map-stop-list > :not(summary) {
+.cedis-map-stop-list summary::-webkit-details-marker {
+  display: none;
+}
+.cedis-map-stop-list summary::before {
+  content: "";
+  display: inline-block;
+  margin-inline-end: 0.5rem;
+  border-block: 0.28rem solid transparent;
+  border-inline-start: 0.38rem solid currentColor;
+}
+.cedis-map-stop-list[open] summary::before {
+  rotate: 90deg;
+}
+.cedis-map-stop-list__body {
   padding: 0.25rem 0.65rem 0.65rem;
 }
 .cedis-map-calls,
