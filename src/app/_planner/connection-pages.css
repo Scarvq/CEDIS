@@ -1367,6 +1367,14 @@ html body .home--operational .search-panel .live-options > summary {
 
 /* Motion applies to mounted content and real state changes, never the layout grid. */
 @media (prefers-reduced-motion: no-preference) {
+  .home--operational:has(> .live-workspace[data-view="form"])
+    > .planner-title-row,
+  .home--operational > .live-workspace[data-view="form"] > .live-form,
+  .home--operational > .live-workspace[data-view="form"] > .home-overview {
+    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+      backwards;
+  }
+
   .live-workspace[data-view="results"] .live-results__header,
   .tickets-screen,
   .personal-screen,
