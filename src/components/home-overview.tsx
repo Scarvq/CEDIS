@@ -45,9 +45,12 @@ export function HomeOverview({
 
   return (
     <aside className="home-overview" aria-label="Přehled plánovače">
-      {usable.length > 0 && (
-        <section aria-labelledby="home-recent-heading">
-          <h2 id="home-recent-heading">Nedávná hledání</h2>
+      <section
+        className="home-recent-section"
+        aria-labelledby="home-recent-heading"
+      >
+        <h2 id="home-recent-heading">Nedávná hledání</h2>
+        {usable.length > 0 ? (
           <ul className="home-recent">
             {usable.map(({ query, usedAt }) => (
               <li key={query.fromStopId + "/" + query.toStopId}>
@@ -70,8 +73,12 @@ export function HomeOverview({
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <p className="home-recent-empty">
+            Zatím nemáte žádná nedávná hledání.
+          </p>
+        )}
+      </section>
       <section className="home-region" aria-labelledby="home-region-heading">
         <h2 id="home-region-heading">Demonstrační region CEDIS</h2>
         {mapPreview}

@@ -42,8 +42,11 @@ describe("home demo region and device history", () => {
       screen.getByRole("link", { name: "Otevřít mapu regionu" }),
     ).toHaveAttribute("href", "/mapa");
     expect(
-      screen.queryByRole("heading", { name: "Nedávná hledání" }),
-    ).toBeNull();
+      screen.getByRole("heading", { name: "Nedávná hledání" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Zatím nemáte žádná nedávná hledání."),
+    ).toBeVisible();
     expect(screen.queryByText("Domů")).toBeNull();
   });
 
