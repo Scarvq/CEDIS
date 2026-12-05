@@ -1,0 +1,125 @@
+/* Neutral surfaces carry the hierarchy; color identifies actions and modes. */
+html body .home--operational .live-form .search-panel {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+}
+html body .home--operational .live-form .stop-fields {
+  background: var(--color-inset);
+}
+html body .home--operational .live-form .swap-button {
+  background: var(--color-raised);
+}
+html body .home--operational .live-form .swap-button:hover:not(:disabled) {
+  background: light-dark(#e3eaf0, #202a35);
+}
+.search-panel .search-disclosure > summary {
+  background: light-dark(#f5f7f9, #141c25);
+  border-color: var(--color-line);
+}
+.search-panel .search-disclosure > summary:hover {
+  background: light-dark(#eaf0f4, #18222d);
+}
+.home--operational .home-overview {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+}
+.home--operational .home-recent button:hover {
+  background: light-dark(#eef2f5, #151d26);
+}
+html body .home--operational .search-panel .live-submit:not(:disabled) {
+  background: var(--color-primary);
+  color: #fff;
+}
+html body .home--operational .search-panel .live-submit:not(:disabled):hover {
+  background: var(--color-primary-hover);
+}
+html body .home--operational .search-panel .live-submit:not(:disabled):active {
+  background: var(--color-primary-pressed);
+}
+html body .site-toolbar .dock {
+  background: light-dark(#ffffff, #0e141b);
+  border-color: light-dark(#d3dbe3, #26313d);
+}
+@media (width < 64rem) {
+  html body .site-toolbar .dock {
+    background: light-dark(#ffffff, #0b1016);
+    border-color: light-dark(#d3dbe3, #28323d);
+  }
+}
+html body .site-toolbar .dock a {
+  color: light-dark(#566575, #aab5c2);
+}
+html
+  body
+  .site-toolbar
+  .dock
+  a:is([aria-current="page"], [aria-current="location"]) {
+  background: light-dark(#e1edf4, #17324a);
+  color: light-dark(#254f69, #9dd4f0);
+  box-shadow: inset 0 0 0 1px light-dark(#b4cedd, rgb(140 199 232 / 22%));
+}
+html body .site-toolbar .dock a:not([aria-current]):hover {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+.home--operational .home-region .map-action {
+  background: light-dark(#e9f0f4, #16212b);
+  border-color: light-dark(#b9cad5, #2e3d4b);
+  color: light-dark(#285c79, #91c5df);
+}
+@media (hover: hover) {
+  :root:not([data-theme="light"]) .home-region .map-action:hover {
+    background: #1c2a36;
+    color: #c6e7f6;
+  }
+}
+.search-panel .journey-mode-picker__choices {
+  background: light-dark(#eef2f5, #0c1118);
+}
+.search-panel .journey-mode-picker__choices .journey-filter {
+  background: light-dark(#f9fafb, #121820);
+  color: var(--color-secondary);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.search-panel .journey-mode-picker__choices .journey-filter svg {
+  color: var(--filter-accent);
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:not(:is([aria-pressed="true"], :has(:checked))):hover {
+  background: light-dark(#e9eff3, #18212b);
+  box-shadow: inset 0 0 0 1px var(--color-control-line);
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:is([aria-pressed="true"], :has(:checked)) {
+  background: color-mix(in srgb, var(--filter-accent) 13%, var(--color-inset));
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--filter-accent) 55%, var(--color-line));
+}
+/* When all modes are included, Vše represents that collective selection. */
+.search-panel
+  .journey-mode-picker__choices:has(> button[aria-pressed="true"])
+  .journey-filter--mode:has(:checked) {
+  background: light-dark(#f9fafb, #121820);
+  color: var(--color-secondary);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.search-panel
+  .journey-mode-picker__choices:has(> button[aria-pressed="true"])
+  .journey-filter--mode:has(:checked)
+  svg {
+  color: var(--color-secondary);
+}
+:root[data-theme="light"] .connection-page .journey-story__leg {
+  background: var(--color-surface);
+}
+:root[data-theme="light"] .cedis-map-controls button {
+  background: var(--color-surface);
+  border-color: var(--color-line);
+  color: var(--color-secondary);
+}
+:root[data-theme="light"] .connection-page .journey-story__minimum {
+  color: var(--color-secondary);
+}
