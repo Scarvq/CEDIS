@@ -13,16 +13,16 @@
   /* Dominant interior background of /icons/cedis-wordmark.webp. */
   --brand-navy: #01143b;
   --brand-red: #ef3038;
-  --color-canvas: light-dark(#f3f1ec, #09111c);
-  --color-surface: light-dark(#fcfbf8, #141b25);
-  --color-inset: light-dark(#f0eee8, #18212b);
-  --color-raised: light-dark(#eae8e2, #202c38);
-  --color-line: light-dark(#e2dfd8, #354352);
+  --color-canvas: light-dark(#f3f4f2, #0a121b);
+  --color-surface: light-dark(#fcfcfa, #151d27);
+  --color-inset: light-dark(#eff1ee, #1a2631);
+  --color-raised: light-dark(#eae8e2, #263440);
+  --color-line: light-dark(#e2dfd8, #384b5c);
   --color-control-line: light-dark(#7b898f, #647589);
   --color-ink: light-dark(#10243a, #f2f4f7);
-  --color-secondary: light-dark(#29445f, #b4bec9);
-  --color-muted: light-dark(#536779, #a5b3c2);
-  --color-accent: light-dark(#315f75, #709eae);
+  --color-secondary: light-dark(#29445f, #b7c5d3);
+  --color-muted: light-dark(#536779, #a9b9c9);
+  --color-accent: light-dark(#315f75, #91bfce);
   --color-accent-soft: light-dark(#e5e8e8, var(--color-raised));
   --color-selection-surface: light-dark(var(--color-raised), #1c2632);
   --color-selection-border: var(--color-control-line);
@@ -40,10 +40,10 @@
   --color-warning-ink: light-dark(#684813, #f5d89d);
   --color-warning-line: light-dark(#e6d1a4, #665338);
   --color-search-top: var(--color-raised);
-  --color-search-surface: light-dark(var(--color-surface), #111a26);
-  --color-search-inset: light-dark(#f0eee8, #0e1722);
+  --color-search-surface: light-dark(var(--color-surface), #121f2c);
+  --color-search-inset: light-dark(#f0eee8, #182737);
   --color-search-raised: light-dark(var(--color-raised), #182434);
-  --color-search-line: light-dark(var(--color-line), #2d3b4c);
+  --color-search-line: light-dark(var(--color-line), #30465a);
   --color-train: light-dark(#384bb5, #8fa2ff);
   --color-train-soft: light-dark(#e4e6f4, #232e4d);
   --color-bus: light-dark(#865300, #ffb850);

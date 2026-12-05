@@ -727,12 +727,12 @@ html body .home--operational .planner-title-row h1 {
 }
 html body .home--operational .live-form .search-panel {
   background: var(--color-search-surface);
-  border: 1px solid light-dark(#e2dfd8, #263444);
+  border: 1px solid light-dark(#e2dfd8, #30465a);
   border-radius: 1.125rem;
   padding: 1.25rem;
 }
 html body .home--operational .live-form .stop-fields {
-  background: light-dark(#f4f2ed, #151f2b);
+  background: light-dark(#f4f2ed, #192837);
   border-radius: 0.875rem;
   padding: 1rem 1.125rem;
   margin-bottom: 0.75rem;
@@ -752,9 +752,9 @@ html body .home--operational .live-form .swap-button:hover:not(:disabled) {
 .search-panel .search-disclosure > summary {
   min-height: 3rem;
   padding-inline: 0.875rem;
-  border: 1px solid light-dark(#e2dfd8, #263444);
+  border: 1px solid light-dark(#e2dfd8, #30465a);
   border-radius: 0.75rem;
-  background: light-dark(#f0eee8, #151f2b);
+  background: light-dark(#f0eee8, #192837);
   font-size: 0.9375rem;
 }
 .search-panel .journey-mode-picker {
@@ -802,14 +802,14 @@ html body .home--operational .live-form .swap-button:hover:not(:disabled) {
 html body .home--operational .search-panel .live-submit {
   min-height: 3.25rem;
   border-radius: 0.8125rem;
-  background: light-dark(#315f7f, #3e6787);
+  background: light-dark(#315f7f, #32658b);
   box-shadow: none;
 }
 html body .home--operational .search-panel .live-submit:not(:disabled):hover {
-  background: light-dark(#396e92, #49789d);
+  background: light-dark(#396e92, #3c769f);
 }
 html body .home--operational .search-panel .live-submit:not(:disabled):active {
-  background: light-dark(#294f6b, #355a77);
+  background: light-dark(#294f6b, #285372);
 }
 html body .home--operational .search-panel .live-options > summary {
   width: 100%;
@@ -826,7 +826,7 @@ html body .home--operational .search-panel .live-options > summary {
 .planner-switch__track {
   flex-basis: 2.5rem;
   height: 1.375rem;
-  background: light-dark(#cad5dd, #263444);
+  background: light-dark(#cad5dd, #30465a);
 }
 .planner-switch__track::before {
   flex-basis: 1rem;
@@ -843,7 +843,7 @@ html body .home--operational .search-panel .live-options > summary {
 }
 .home-region .map-action {
   border-radius: 0.625rem;
-  background: light-dark(#eaf0f4, #17222e);
+  background: light-dark(#eaf0f4, #203342);
 }
 .home-recent button {
   border-radius: 0.5rem;
@@ -1521,5 +1521,23 @@ html body .home--operational .search-panel .live-options > summary {
 @keyframes cedis-rail-fade {
   from {
     opacity: 0.25;
+  }
+}
+
+/* Selected navigation and secondary map action use restrained steel accents. */
+:root:not([data-theme="light"]) .dock a[aria-current="page"],
+:root:not([data-theme="light"]) .dock a[aria-current="location"] {
+  background: #25415a;
+  color: #e7f2fa;
+  box-shadow: inset 0 0 0 1px #496b83;
+}
+:root:not([data-theme="light"]) .home-region .map-action {
+  color: #c1e1ef;
+  border-color: #3a566b;
+}
+@media (hover: hover) {
+  :root:not([data-theme="light"]) .home-region .map-action:hover {
+    background: #2a4355;
+    color: #f3f8fc;
   }
 }
