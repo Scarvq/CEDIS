@@ -1,0 +1,12 @@
+stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,platform_code,zone_id,asw_node_id,asw_stop_id,zone_region_type
+CITY,Hlavní nádraží,50.083,14.436,1,,,,10,,1
+P1,Nástupiště 1,50.083,14.436,0,CITY,1,P,10,1,1
+P2,Nástupiště 2,50.084,14.436,0,CITY,2,P,10,2,1
+BOARD,Nástupní zóna,,,4,P1,,,10,,1
+ACCESS,Vchod,50.084,14.437,2,CITY,,,10,,1
+NODE,Hala,,,3,CITY,,,10,,
+N1,"Náměstí, jih",50.076,14.442,0,,A,P,12,1,1
+N1-V,"Náměstí, jih",50.076,14.442,0,,A,0,12,1,1
+N2,Náměstí sever,50.077,14.442,0,,B,P,12,2,1
+RAIL,"Náměstí, jih",50.076,14.445,0,,,P,12,3,1
+HELPER,Průjezd,50.074,14.443,0,,,,12,9,

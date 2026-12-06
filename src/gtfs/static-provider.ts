@@ -1,0 +1,570 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type {
+  CalendarId,
+  IsoWeekday,
+  RouteId,
+  ServiceDate,
+  StopId,
+  TripId,
+} from "../transport/model";
+import type {
+  CallPermission,
+  NetworkMode,
+  NetworkRoute,
+  NetworkServiceCalendar,
+  NetworkStop,
+  NetworkStopTime,
+  NetworkTransfer,
+  NetworkTrip,
+  RealRecord,
+  RouteGeometry,
+  ShapeId,
+  StopGroup,
+  TransportAgency,
+} from "../transport/network";
+import type {
+  ITransportDataProvider,
+  TransportSourceInfo,
+} from "../providers/types";
+import type { GtfsManifest } from "./importer.ts";
+import {
+  activeOnDate,
+  serviceDayParameters,
+  snapshotVersion,
+  validServiceDate,
+} from "./schema.ts";
+
+interface NetworkRegion {
+  readonly id: string;
+  readonly name: string;
+  readonly timeZone: string;
+  readonly provenance: RealRecord<string>["provenance"];
+}
+
+interface NetworkDeparture extends NetworkStopTime {
+  readonly routeId: RouteId;
+  readonly serviceDate: ServiceDate;
+  readonly departure: number;
+  readonly departureSeconds: number;
+}
+
+interface NetworkRecords {
+  readonly region: NetworkRegion;
+  readonly stop: NetworkStop;
+  readonly route: NetworkRoute;
+  readonly trip: NetworkTrip;
+  readonly call: NetworkStopTime;
+  readonly departure: NetworkDeparture;
+  readonly transfer: NetworkTransfer;
+}
+
+const kinds: readonly NetworkStop["kind"][] = [
+  "platform",
+  "station",
+  "entrance",
+  "node",
+  "boarding-area",
+];
+const permissions: readonly CallPermission[] = [
+  "regular",
+  "none",
+  "phone",
+  "coordinate",
+];
+const policies: readonly NetworkTransfer["policy"][] = [
+  "recommended",
+  "timed",
+  "minimum",
+  "prohibited",
+  "stay-onboard",
+  "reboard",
+];
+const weekdays: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
+
+type StopRow = {
+  id: string;
+  name: string;
+  kind: number;
+  lat: number | null;
+  lon: number | null;
+  parent: string | null;
+  platform: string | null;
+  fare_zone: string | null;
+  group_id: string | null;
+  modes: string | null;
+};
+type RouteRow = {
+  id: string;
+  agency: string;
+  line: string;
+  name: string | null;
+  mode: NetworkMode;
+};
+type CallRow = {
+  trip: string;
+  stop: string;
+  sequence: number;
+  arrival: number | null;
+  departure: number | null;
+  pickup: number;
+  dropoff: number;
+  distance: number | null;
+};
+type TripRow = {
+  id: string;
+  route: string;
+  service: string;
+  shape: string | null;
+  direction: 0 | 1 | null;
+  headsign: string | null;
+  public_id: string | null;
+  block: string | null;
+};
+type TransferRow = {
+  id: string;
+  from_stop: string | null;
+  to_stop: string | null;
+  from_route: string | null;
+  to_route: string | null;
+  from_trip: string | null;
+  to_trip: string | null;
+  policy: number;
+  min_wait: number | null;
+  max_wait: number | null;
+};
+
+const stopProjection = `
+  SELECT p.*, m.group_id,
+    (SELECT group_concat(mode) FROM stop_modes WHERE stop = p.id) AS modes
+  FROM stops p LEFT JOIN stop_members m ON m.stop = p.id
+`;
+
+function minutes(seconds: number | null) {
+  return seconds === null ? null : seconds / 60;
+}
+
+export class StaticNetworkProvider implements ITransportDataProvider<NetworkRecords> {
+  readonly manifest: GtfsManifest;
+  protected readonly db: DatabaseSync;
+
+  constructor(directory: string, expectedProvider?: string) {
+    this.manifest = JSON.parse(
+      readFileSync(join(directory, "manifest.json"), "utf8"),
+    ) as GtfsManifest;
+    if (
+      this.manifest.version !== snapshotVersion ||
+      !/^[a-z][a-z0-9-]*$/.test(this.manifest.source.providerId)
+    ) {
+      throw new Error("Unsupported GTFS snapshot");
+    }
+    if (
+      expectedProvider &&
+      this.manifest.source.providerId !== expectedProvider
+    ) {
+      throw new Error(
+        "Snapshot belongs to " +
+          this.manifest.source.providerId +
+          ", expected " +
+          expectedProvider,
+      );
+    }
+    this.db = new DatabaseSync(join(directory, "network.sqlite"), {
+      readOnly: true,
+    });
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  isEnabled() {
+    return this.db.isOpen;
+  }
+  isFictional() {
+    return false;
+  }
+
+  getSourceInfo(): TransportSourceInfo {
+    const { attribution, documentation, license, providerId, regionName } =
+      this.manifest.source;
+    return {
+      providerId,
+      regionName,
+      kind: "real",
+      sourceId: "source:" + providerId,
+      documentation,
+      licensing: license,
+      attribution,
+    };
+  }
+
+  async getRegionInfo(): Promise<NetworkRegion> {
+    return {
+      id: this.manifest.source.providerId,
+      name: this.manifest.source.regionName,
+      timeZone: this.manifest.timeZone,
+      provenance: this.provenance(),
+    };
+  }
+
+  protected scoped<Prefix extends string>(
+    type: Prefix,
+    external: string,
+  ): `${Prefix}:${string}` {
+    return `${type}:${this.manifest.source.providerId}:${encodeURIComponent(external)}`;
+  }
+
+  protected external(type: string, id: string): string | undefined {
+    const prefix = type + ":" + this.manifest.source.providerId + ":";
+    if (!id.startsWith(prefix)) return;
+    try {
+      const decoded = decodeURIComponent(id.slice(prefix.length));
+      return this.scoped(type, decoded) === id ? decoded : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private provenance(): RealRecord<string>["provenance"] {
+    return {
+      kind: "real",
+      sourceId: "source:" + this.manifest.source.providerId,
+    };
+  }
+
+  protected record<Prefix extends string>(
+    type: Prefix,
+    externalId: string,
+  ): RealRecord<`${Prefix}:${string}`> {
+    return {
+      id: this.scoped(type, externalId),
+      externalId,
+      provenance: this.provenance(),
+    };
+  }
+
+  protected rows<Row>(sql: string, ...args: SQLInputValue[]): Row[] {
+    return this.db.prepare(sql).all(...args) as unknown as Row[];
+  }
+
+  private stop(row: StopRow): NetworkStop {
+    return {
+      ...this.record("stop", row.id),
+      name: row.name,
+      kind: kinds[row.kind],
+      latitude: row.lat,
+      longitude: row.lon,
+      parentId:
+        row.parent === null ? undefined : this.scoped("stop", row.parent),
+      groupId:
+        row.group_id === null
+          ? undefined
+          : this.scoped("stop-group", row.group_id),
+      platform: row.platform ?? undefined,
+      fareZone: row.fare_zone ?? undefined,
+      modes: (row.modes?.split(",") ?? []) as NetworkMode[],
+    };
+  }
+
+  async getStops(): Promise<readonly NetworkStop[]> {
+    return this.rows<StopRow>(
+      stopProjection + " WHERE m.stop IS NOT NULL ORDER BY p.id",
+    ).map((row) => this.stop(row));
+  }
+
+  async getStopById(stopId: StopId): Promise<NetworkStop | undefined> {
+    const id = this.external("stop", stopId);
+    if (id === undefined) return;
+    const [row] = this.rows<StopRow>(stopProjection + " WHERE p.id = ?", id);
+    return row && this.stop(row);
+  }
+
+  async getStopGroups(): Promise<readonly StopGroup[]> {
+    type GroupRow = {
+      id: string;
+      name: string;
+      lat: number;
+      lon: number;
+      stop: string;
+      mode: NetworkMode;
+    };
+    const groups = new Map<
+      string,
+      StopGroup & { stopIds: StopId[]; modes: NetworkMode[] }
+    >();
+    for (const row of this.rows<GroupRow>(`
+      SELECT g.*, m.stop, modes.mode FROM stop_groups g JOIN stop_members m ON m.group_id = g.id
+      JOIN stop_modes modes ON modes.stop = m.stop ORDER BY g.id, m.stop, modes.mode
+    `)) {
+      let group = groups.get(row.id);
+      if (!group) {
+        group = {
+          id: this.scoped("stop-group", row.id),
+          name: row.name,
+          latitude: row.lat,
+          longitude: row.lon,
+          stopIds: [],
+          modes: [],
+        };
+        groups.set(row.id, group);
+      }
+      const stopId = this.scoped("stop", row.stop);
+      if (group.stopIds.at(-1) !== stopId) group.stopIds.push(stopId);
+      if (!group.modes.includes(row.mode)) group.modes.push(row.mode);
+    }
+    return [...groups.values()];
+  }
+
+  async getAgencies(): Promise<readonly TransportAgency[]> {
+    return this.rows<{
+      id: string;
+      name: string;
+      website: string;
+      timezone: string;
+      language: string | null;
+    }>("SELECT * FROM agencies ORDER BY id").map((row) => ({
+      ...this.record("agency", row.id),
+      name: row.name,
+      website: row.website,
+      timeZone: row.timezone,
+      language: row.language ?? undefined,
+    }));
+  }
+
+  private route(row: RouteRow): NetworkRoute {
+    return {
+      ...this.record("route", row.id),
+      agencyId: this.scoped("agency", row.agency),
+      lineCode: row.line,
+      name: row.name ?? undefined,
+      mode: row.mode,
+    };
+  }
+
+  async getRoutes() {
+    return this.rows<RouteRow>("SELECT * FROM routes ORDER BY id").map((row) =>
+      this.route(row),
+    );
+  }
+
+  async getRouteById(routeId: RouteId) {
+    const id = this.external("route", routeId);
+    if (id === undefined) return;
+    const [row] = this.rows<RouteRow>("SELECT * FROM routes WHERE id = ?", id);
+    return row && this.route(row);
+  }
+
+  async getServiceCalendar(
+    calendarId: CalendarId,
+  ): Promise<NetworkServiceCalendar | undefined> {
+    const id = this.external("calendar", calendarId);
+    if (id === undefined) return;
+    const [row] = this.rows<{
+      id: string;
+      start: ServiceDate | null;
+      end: ServiceDate | null;
+      weekday_mask: number;
+    }>("SELECT * FROM services WHERE id = ?", id);
+    if (!row) return;
+    const exceptions = this.rows<{ date: ServiceDate; runs: number }>(
+      "SELECT date, runs FROM exceptions WHERE service = ? ORDER BY date",
+      id,
+    ).map(({ date, runs }) => ({ date, runs: runs === 1 }));
+    return {
+      ...this.record("calendar", id),
+      timeZone: this.manifest.timeZone,
+      exceptions,
+      weekly:
+        row.start && row.end
+          ? {
+              startDate: row.start,
+              endDate: row.end,
+              weekdays: weekdays.filter(
+                (day) => row.weekday_mask & (1 << (day - 1)),
+              ),
+            }
+          : undefined,
+    };
+  }
+
+  private call(row: CallRow): NetworkStopTime {
+    return {
+      ...this.record("call", JSON.stringify([row.trip, row.sequence])),
+      tripId: this.scoped("trip", row.trip),
+      stopId: this.scoped("stop", row.stop),
+      sequence: row.sequence,
+      arrival: minutes(row.arrival),
+      departure: minutes(row.departure),
+      arrivalSeconds: row.arrival,
+      departureSeconds: row.departure,
+      pickup: permissions[row.pickup],
+      dropOff: permissions[row.dropoff],
+      shapeDistance: row.distance ?? undefined,
+    };
+  }
+
+  private tripsOn(serviceDate: string, route?: string) {
+    if (!validServiceDate(serviceDate))
+      throw new Error("Expected a valid service date in YYYY-MM-DD format");
+    const trips: (NetworkTrip & { stopTimes: NetworkStopTime[] })[] = [];
+    const tripCalls = this.db.prepare(`
+      SELECT t.*, c.trip, c.sequence, c.stop, c.arrival, c.departure, c.pickup, c.dropoff, c.distance
+      FROM trips t JOIN services s ON s.id = t.service JOIN calls c ON c.trip = t.id
+      WHERE ${activeOnDate} ${route === undefined ? "" : "AND t.route = $route"} ORDER BY t.id, c.sequence
+    `);
+    const parameters = serviceDayParameters(serviceDate);
+    let current: (typeof trips)[number] | undefined;
+    for (const raw of tripCalls.iterate(
+      route === undefined ? parameters : { ...parameters, $route: route },
+    )) {
+      const row = raw as unknown as TripRow & CallRow;
+      if (!current || current.externalId !== row.id) {
+        current = {
+          ...this.record("trip", row.id),
+          routeId: this.scoped("route", row.route),
+          calendarId: this.scoped("calendar", row.service),
+          shapeId:
+            row.shape === null ? undefined : this.scoped("shape", row.shape),
+          direction:
+            row.direction === null
+              ? undefined
+              : row.direction === 0
+                ? "forward"
+                : "reverse",
+          headsign: row.headsign ?? undefined,
+          publicId: row.public_id ?? undefined,
+          blockId: row.block ?? undefined,
+          serviceDate,
+          stopTimes: [],
+        };
+        trips.push(current);
+      }
+      current.stopTimes.push(this.call(row));
+    }
+    return trips;
+  }
+
+  async getTrips(serviceDate: string) {
+    return this.tripsOn(serviceDate);
+  }
+
+  async getTripsByRouteId(routeId: RouteId, serviceDate: string) {
+    const route = this.external("route", routeId);
+    return route === undefined ? [] : this.tripsOn(serviceDate, route);
+  }
+
+  async getDeparturesFromStop(
+    stopId: StopId,
+    serviceDate: string,
+    fromMinutes: number,
+    limit: number,
+  ): Promise<NetworkDeparture[]> {
+    if (!validServiceDate(serviceDate))
+      throw new Error("Expected a valid service date in YYYY-MM-DD format");
+    if (
+      !Number.isFinite(fromMinutes) ||
+      fromMinutes < 0 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 0
+    ) {
+      throw new Error("Invalid departure time or limit");
+    }
+    const stop = this.external("stop", stopId);
+    if (stop === undefined) return [];
+    const statement = this.db.prepare(`
+      SELECT c.*, t.route FROM calls c JOIN trips t ON t.id = c.trip JOIN services s ON s.id = t.service
+      WHERE c.stop = $stop AND c.departure >= $seconds AND c.pickup != 1 AND ${activeOnDate}
+      ORDER BY c.departure, c.trip, c.sequence LIMIT $limit
+    `);
+    return (
+      statement.all({
+        ...serviceDayParameters(serviceDate),
+        $stop: stop,
+        $seconds: fromMinutes * 60,
+        $limit: limit,
+      }) as unknown as (CallRow & { route: string; departure: number })[]
+    ).map((row) => ({
+      ...this.call(row),
+      routeId: this.scoped("route", row.route),
+      serviceDate,
+      departure: row.departure / 60,
+      departureSeconds: row.departure,
+    }));
+  }
+
+  private geometry(id: string): RouteGeometry | undefined {
+    const rows = this.rows<{
+      lat: number;
+      lon: number;
+      distance: number | null;
+    }>(
+      "SELECT lat, lon, distance FROM shape_points WHERE shape = ? ORDER BY sequence",
+      id,
+    );
+    return rows.length
+      ? {
+          ...this.record("shape", id),
+          type: "LineString",
+          coordinates: rows.map(({ lon, lat }) => [lon, lat]),
+          distances: rows.map(({ distance }) => distance),
+        }
+      : undefined;
+  }
+
+  async getShape(shapeId: ShapeId) {
+    const id = this.external("shape", shapeId);
+    return id === undefined ? undefined : this.geometry(id);
+  }
+
+  async getTripGeometry(tripId: TripId) {
+    const id = this.external("trip", tripId);
+    if (id === undefined) return;
+    const [row] = this.rows<{ shape: string | null }>(
+      "SELECT shape FROM trips WHERE id = ?",
+      id,
+    );
+    return row?.shape ? this.geometry(row.shape) : undefined;
+  }
+
+  async getRouteGeometry(routeId: RouteId) {
+    const id = this.external("route", routeId);
+    if (id === undefined) return [];
+    return this.rows<{ shape: string }>(
+      "SELECT DISTINCT shape FROM trips WHERE route = ? AND shape IS NOT NULL ORDER BY shape",
+      id,
+    ).flatMap(({ shape }) => this.geometry(shape) ?? []);
+  }
+
+  async getTransferRules(): Promise<readonly NetworkTransfer[]> {
+    return this.rows<TransferRow>("SELECT * FROM transfers ORDER BY id").map(
+      (row) => ({
+        ...this.record("transfer", row.id),
+        policy: policies[row.policy],
+        fromStopId:
+          row.from_stop === null
+            ? undefined
+            : this.scoped("stop", row.from_stop),
+        toStopId:
+          row.to_stop === null ? undefined : this.scoped("stop", row.to_stop),
+        fromRouteId:
+          row.from_route === null
+            ? undefined
+            : this.scoped("route", row.from_route),
+        toRouteId:
+          row.to_route === null
+            ? undefined
+            : this.scoped("route", row.to_route),
+        fromTripId:
+          row.from_trip === null
+            ? undefined
+            : this.scoped("trip", row.from_trip),
+        toTripId:
+          row.to_trip === null ? undefined : this.scoped("trip", row.to_trip),
+        minimumSeconds: row.min_wait ?? undefined,
+        maximumWaitSeconds: row.max_wait ?? undefined,
+      }),
+    );
+  }
+}

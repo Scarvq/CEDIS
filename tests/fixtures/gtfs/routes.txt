@@ -1,0 +1,4 @@
+route_id,route_short_name,route_type,is_night,is_regional,is_substitute_transport
+M,A,1,1,0,0
+B,190,3,0,1,1
+T,S9,2,0,1,0

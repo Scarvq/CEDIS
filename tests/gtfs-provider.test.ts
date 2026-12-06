@@ -1,0 +1,383 @@
+/** @vitest-environment node */
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { crc32 } from "node:zlib";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { importGtfsSnapshot, type GtfsAdapter } from "../src/gtfs/importer";
+import { activateSnapshot } from "../src/gtfs/snapshots";
+import { StaticNetworkProvider } from "../src/gtfs/static-provider";
+import { ProviderRegistry } from "../src/providers/registry";
+import { pidGtfsAdapter } from "../src/gtfs/pid/gtfs-adapter";
+import { PidStaticProvider } from "../src/gtfs/pid/PidStaticProvider";
+
+const fixture = new URL("./fixtures/gtfs/", import.meta.url);
+const retrieval = {
+  retrievedAt: "2026-03-29T00:00:00Z",
+  sha256: "fixture",
+  archiveBytes: 0,
+};
+const archive1 = "20260329T000000000Z-000000000001";
+const archive2 = "20260329T000000000Z-000000000002";
+const genericAdapter: GtfsAdapter = {
+  identity: {
+    ...pidGtfsAdapter.identity,
+    providerId: "idsok",
+    regionName: "Fixture network",
+  },
+};
+let root: string;
+let tables: Record<string, string>;
+let pid: PidStaticProvider;
+
+// Store the fixture CSV files in a ZIP. Production reads both stored and deflated entries.
+function zipFiles(files: Record<string, string>) {
+  const local: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  let centralSize = 0;
+  for (const [filename, csv] of Object.entries(files)) {
+    const name = Buffer.from(filename);
+    const data = Buffer.from(csv);
+    const checksum = crc32(data);
+    const entry = Buffer.alloc(30);
+    entry.writeUInt32LE(0x04034b50, 0);
+    entry.writeUInt16LE(20, 4);
+    entry.writeUInt32LE(checksum, 14);
+    entry.writeUInt32LE(data.length, 18);
+    entry.writeUInt32LE(data.length, 22);
+    entry.writeUInt16LE(name.length, 26);
+    local.push(entry, name, data);
+    const index = Buffer.alloc(46);
+    index.writeUInt32LE(0x02014b50, 0);
+    index.writeUInt16LE(20, 6);
+    index.writeUInt32LE(checksum, 16);
+    index.writeUInt32LE(data.length, 20);
+    index.writeUInt32LE(data.length, 24);
+    index.writeUInt16LE(name.length, 28);
+    index.writeUInt32LE(offset, 42);
+    central.push(index, name);
+    offset += entry.length + name.length + data.length;
+    centralSize += index.length + name.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(central.length / 2, 8);
+  end.writeUInt16LE(central.length / 2, 10);
+  end.writeUInt32LE(centralSize, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...local, ...central, end]);
+}
+
+async function ingest(
+  name: string,
+  files = tables,
+  adapter: GtfsAdapter = pidGtfsAdapter,
+) {
+  const zip = join(root, name + ".zip");
+  const destination = join(root, "snapshots", name);
+  await writeFile(zip, zipFiles(files));
+  return importGtfsSnapshot(zip, destination, adapter, retrieval);
+}
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "cedis-gtfs-tests-"));
+  const names = await readdir(fixture);
+  tables = Object.fromEntries(
+    await Promise.all(
+      names.map(async (name) => [
+        name,
+        await readFile(new URL(name, fixture), "utf8"),
+      ]),
+    ),
+  );
+  await ingest(archive1);
+  pid = new PidStaticProvider(join(root, "snapshots", archive1));
+});
+
+afterAll(async () => {
+  if (pid?.isEnabled()) pid.close();
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+describe("GTFS snapshot and provider", () => {
+  it("uses namespaced canonical IDs while keeping original IDs and real provenance", async () => {
+    const provider = new StaticNetworkProvider(
+      join(root, "snapshots", archive1),
+    );
+    try {
+      expect(await provider.getRouteById("route:pid:M")).toMatchObject({
+        externalId: "M",
+        agencyId: "agency:pid:",
+        mode: "metro",
+        lineCode: "A",
+        provenance: { kind: "real", sourceId: "source:pid" },
+      });
+      const [trip] = await provider.getTripsByRouteId(
+        "route:pid:M",
+        "2026-03-29",
+      );
+      expect(trip).toMatchObject({
+        id: "trip:pid:run%3A1",
+        calendarId: "calendar:pid:WK",
+        externalId: "run:1",
+        direction: "forward",
+      });
+      expect(trip.stopTimes[0].tripId).toBe(trip.id);
+      expect(await provider.getStopById("stop:idsok:P1")).toBeUndefined();
+      expect(await provider.getAgencies()).toMatchObject([
+        { timeZone: "Europe/Prague", name: "Fixture Transport" },
+      ]);
+      expect(provider.getSourceInfo()).toMatchObject({
+        kind: "real",
+        licensing: expect.stringContaining("CC BY"),
+      });
+    } finally {
+      provider.close();
+    }
+  });
+
+  it("keeps precise after-midnight calls on the Prague service date with exception overrides", async () => {
+    expect(await pid.getTrips("2026-03-23")).toHaveLength(3);
+    expect(await pid.getTrips("2026-03-30")).toEqual([]);
+    const [trip] = await pid.getTripsByRouteId("route:pid:M", "2026-03-29");
+    expect(trip.serviceDate).toBe("2026-03-29");
+    expect(trip.stopTimes[0]).toMatchObject({
+      arrival: 1513,
+      arrivalSeconds: 90780,
+      departureSeconds: 90820,
+      pickup: "regular",
+      dropOff: "none",
+    });
+    expect(trip.stopTimes[0].departure).toBeCloseTo(1513 + 40 / 60);
+    expect(trip.stopTimes[1]).toMatchObject({
+      pickup: "none",
+      dropOff: "none",
+    });
+    expect(
+      await pid.getDeparturesFromStop("stop:pid:P1", "2026-03-29", 1500, 1),
+    ).toMatchObject([
+      {
+        routeId: "route:pid:M",
+        departureSeconds: 90820,
+        serviceDate: "2026-03-29",
+      },
+    ]);
+    expect(
+      await pid.getDeparturesFromStop("stop:pid:P1", "2026-03-29", 1514, 1),
+    ).toEqual([]);
+    expect(await pid.getServiceCalendar("calendar:pid:WK")).toMatchObject({
+      weekly: { weekdays: [1] },
+      exceptions: [
+        { date: "2026-03-29", runs: true },
+        { date: "2026-03-30", runs: false },
+      ],
+    });
+    expect(pid.manifest.serviceRange).toEqual({
+      start: "2026-03-23",
+      end: "2026-03-29",
+    });
+    await expect(pid.getTrips("2026-02-29")).rejects.toThrow(
+      "valid service date",
+    );
+  });
+
+  it("sorts shape points and maps precise walking and timed transfer rules", async () => {
+    const geometry = await pid.getTripGeometry("trip:pid:run%3A1");
+    expect(geometry).toMatchObject({
+      id: "shape:pid:S1",
+      type: "LineString",
+      coordinates: [
+        [14.436, 50.083],
+        [14.443, 50.074],
+        [14.442, 50.076],
+      ],
+      distances: [0, 2, 3],
+    });
+    expect(await pid.getShape("shape:pid:S1")).toEqual(geometry);
+    expect(await pid.getRouteGeometry("route:pid:M")).toEqual([geometry]);
+    expect(await pid.getTransferRules()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          policy: "timed",
+          fromTripId: "trip:pid:run%3A1",
+          toTripId: "trip:pid:run2",
+          maximumWaitSeconds: 300,
+        }),
+        expect.objectContaining({
+          policy: "minimum",
+          fromStopId: "stop:pid:P1",
+          toStopId: "stop:pid:P2",
+          minimumSeconds: 119,
+        }),
+      ]),
+    );
+  });
+
+  it("accepts exception-only GTFS without shape, transfer or PID extension tables", async () => {
+    const files = { ...tables };
+    for (const file of [
+      "shapes.txt",
+      "calendar.txt",
+      "transfers.txt",
+      "route_sub_agencies.txt",
+    ])
+      delete files[file];
+    files["trips.txt"] = files["trips.txt"].replace("run:1,S1", "run:1,");
+    const result = await ingest("generic", files, genericAdapter);
+    const other = new StaticNetworkProvider(join(root, "snapshots", "generic"));
+    try {
+      expect(result.counts).toMatchObject({ shapes: 0, transfers: 0 });
+      expect(result.serviceRange).toEqual({
+        start: "2026-03-29",
+        end: "2026-03-29",
+      });
+      expect(await other.getStopById("stop:idsok:P1")).toMatchObject({
+        id: "stop:idsok:P1",
+        externalId: "P1",
+      });
+      expect(await other.getStopById("stop:pid:P1")).toBeUndefined();
+      expect(await other.getTripGeometry("trip:idsok:run%3A1")).toBeUndefined();
+      expect(await other.getTrips("2026-03-29")).toHaveLength(3);
+    } finally {
+      other.close();
+    }
+  });
+
+  it.each([
+    [
+      "missing required header",
+      "routes.txt",
+      (csv: string) => csv.replace("route_type", "type"),
+      /routes.txt: missing column route_type/,
+    ],
+    [
+      "invalid arrival",
+      "stop_times.txt",
+      (csv: string) => csv.replace("25:13:00", "25:61:00"),
+      /stop_times.txt: line 2: arrival_time/,
+    ],
+    [
+      "duplicate stop",
+      "stops.txt",
+      (csv: string) => csv + csv.split(/\r?\n/)[1] + "\n",
+      /stops.txt: line .*UNIQUE/,
+    ],
+    [
+      "dangling reference",
+      "trips.txt",
+      (csv: string) => csv.replace("M,WK", "missing,WK"),
+      /Unresolved GTFS reference/,
+    ],
+    [
+      "backwards schedule",
+      "stop_times.txt",
+      (csv: string) => csv.replaceAll("25:17:00", "25:00:00"),
+      /trip times move backward/,
+    ],
+  ])(
+    "rejects %s without publishing a partial snapshot",
+    async (_label, file, transform, message) => {
+      await expect(
+        ingest("broken", { ...tables, [file]: transform(tables[file]) }),
+      ).rejects.toThrow(message);
+      await expect(
+        stat(join(root, "snapshots", "broken")),
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    },
+  );
+
+  it("atomically activates validated snapshots, retains the previous one, and supports rollback", async () => {
+    await ingest(archive2);
+    await activateSnapshot(root, archive1);
+    await activateSnapshot(root, archive2);
+    const pointer = join(root, "active.json");
+    expect(JSON.parse(await readFile(pointer, "utf8"))).toEqual({
+      current: archive2,
+      previous: archive1,
+    });
+    await expect(
+      activateSnapshot(root, "20260329T000000000Z-000000000003"),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+    expect(JSON.parse(await readFile(pointer, "utf8"))).toEqual({
+      current: archive2,
+      previous: archive1,
+    });
+    await activateSnapshot(root, archive1);
+    expect(JSON.parse(await readFile(pointer, "utf8"))).toEqual({
+      current: archive1,
+      previous: archive2,
+    });
+  });
+});
+
+describe("PID adapter", () => {
+  it("uses station hierarchy and merges pole variants without merging distinct names or rail stops", async () => {
+    const groups = await pid.getStopGroups();
+    expect(groups).toHaveLength(4);
+    expect(
+      groups.find((group) => group.name === "Hlavní nádraží")?.stopIds,
+    ).toEqual(["stop:pid:P1", "stop:pid:P2"]);
+    const square = groups.filter((group) => group.name === "Náměstí, jih");
+    expect(square.map((group) => group.stopIds)).toEqual(
+      expect.arrayContaining([
+        ["stop:pid:N1", "stop:pid:N1-V"],
+        ["stop:pid:RAIL"],
+      ]),
+    );
+    expect(await pid.getStopById("stop:pid:BOARD")).toMatchObject({
+      kind: "boarding-area",
+      parentId: "stop:pid:P1",
+      latitude: null,
+    });
+    expect(
+      (await pid.getStops()).map(({ externalId }) => externalId),
+    ).not.toContain("HELPER");
+    expect(await pid.getStopById("stop:pid:HELPER")).toMatchObject({
+      groupId: undefined,
+    });
+  });
+
+  it("preserves PID route flags, operator, tram operation and zone/platform metadata", async () => {
+    expect(await pid.getRouteMetadata("route:pid:M")).toEqual({
+      night: 1,
+      regional: 0,
+      substituteTransport: 0,
+    });
+    expect(await pid.getRouteOperators("route:pid:M")).toMatchObject([
+      {
+        id: "operator:pid:op01",
+        licenceNumber: "190001",
+        name: "Fixture Operator",
+      },
+    ]);
+    expect(await pid.getTripMetadata("trip:pid:run%3A1")).toMatchObject({
+      exceptional: 1,
+      operatorId: "op01",
+    });
+    expect(await pid.getCallOperationType("trip:pid:run%3A1", 10)).toBe(7);
+    expect(await pid.getStopMetadata("stop:pid:P1")).toEqual({
+      nodeId: "10",
+      poleId: "1",
+      zoneRegionType: 1,
+    });
+    expect(await pid.getStopById("stop:pid:P1")).toMatchObject({
+      platform: "1",
+      fareZone: "P",
+    });
+  });
+
+  it("keeps the production registry pointed at the Demo Region", () => {
+    const registry = new ProviderRegistry();
+    expect(registry.getProvider().getSourceInfo().kind).toBe("fictional");
+    expect(() => registry.getProvider("pid")).toThrow();
+    expect(pid.isFictional()).toBe(false);
+  });
+});
