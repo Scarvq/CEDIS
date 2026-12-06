@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "./globals.css";
@@ -31,10 +32,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang={language} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: restoreThemeScript }} />
-      </head>
       <body>
+        <Script id="cedis-restore-theme" strategy="beforeInteractive">
+          {restoreThemeScript}
+        </Script>
         <AppShell>{children}</AppShell>
       </body>
     </html>

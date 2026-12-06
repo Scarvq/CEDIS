@@ -11,7 +11,7 @@ export default function PersonalPage() {
       </h1>
       <section className="about-section">
         <h2>Vzhled</h2>
-        <ThemeToggle />
+        <ThemeToggle settings />
       </section>
       <section className="about-section">
         <h2>O aplikaci</h2>

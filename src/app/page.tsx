@@ -6,6 +6,9 @@ import { JourneyPlanner } from "../components/journey-planner";
 import { messages } from "../i18n";
 
 const { app, navigation, planner } = messages;
+// Read the Results URL on the first server render.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = { title: planner.title + " | " + app.name };
 
 export default function PlannerPage() {

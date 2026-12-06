@@ -13,14 +13,17 @@ html body .home--operational .live-form .swap-button:hover:not(:disabled) {
   background: light-dark(#e3eaf0, #202a35);
 }
 .search-panel .search-disclosure > summary {
-  background: light-dark(#f5f7f9, #141c25);
+  background: var(--color-inset);
   border-color: var(--color-line);
 }
 .search-panel .search-disclosure > summary:hover {
   background: light-dark(#eaf0f4, #18222d);
 }
 .home--operational .home-overview {
-  background: var(--color-surface);
+  background: light-dark(
+    var(--color-surface),
+    color-mix(in srgb, var(--color-surface) 72%, var(--color-canvas))
+  );
   border-color: var(--color-line);
 }
 .home--operational .home-recent button:hover {
@@ -74,7 +77,7 @@ html body .site-toolbar .dock a:not([aria-current]):hover {
   }
 }
 .search-panel .journey-mode-picker__choices {
-  background: light-dark(#eef2f5, #0c1118);
+  background: light-dark(#eef2f5, transparent);
 }
 .search-panel .journey-mode-picker__choices .journey-filter {
   background: light-dark(#f9fafb, #121820);
@@ -93,24 +96,13 @@ html body .site-toolbar .dock a:not([aria-current]):hover {
 .search-panel
   .journey-mode-picker__choices
   .journey-filter:is([aria-pressed="true"], :has(:checked)) {
-  background: color-mix(in srgb, var(--filter-accent) 13%, var(--color-inset));
+  background: light-dark(
+    color-mix(in srgb, var(--filter-accent) 13%, var(--color-inset)),
+    color-mix(in srgb, var(--filter-accent) 8%, var(--color-inset))
+  );
   color: var(--color-ink);
   box-shadow: inset 0 0 0 1px
     color-mix(in srgb, var(--filter-accent) 55%, var(--color-line));
-}
-/* When all modes are included, Vše represents that collective selection. */
-.search-panel
-  .journey-mode-picker__choices:has(> button[aria-pressed="true"])
-  .journey-filter--mode:has(:checked) {
-  background: light-dark(#f9fafb, #121820);
-  color: var(--color-secondary);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-.search-panel
-  .journey-mode-picker__choices:has(> button[aria-pressed="true"])
-  .journey-filter--mode:has(:checked)
-  svg {
-  color: var(--color-secondary);
 }
 :root[data-theme="light"] .connection-page .journey-story__leg {
   background: var(--color-surface);
@@ -122,4 +114,32 @@ html body .site-toolbar .dock a:not([aria-current]):hover {
 }
 :root[data-theme="light"] .connection-page .journey-story__minimum {
   color: var(--color-secondary);
+}
+
+@container journey-search (width >= 24rem) {
+  .search-panel .journey-mode-picker__choices {
+    grid-template-columns: 1fr 1.05fr 1fr 1.15fr;
+  }
+}
+.search-panel .journey-mode-picker__choices .journey-filter--unavailable {
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+.search-panel .journey-mode-picker__choices .journey-filter--unavailable svg {
+  width: 1.25rem;
+  color: var(--color-secondary);
+  transform: scaleX(1.15);
+}
+.journey-filter--unavailable small {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 500;
+}
+
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter[data-mode="bus"]
+  svg {
+  width: 1.25rem;
+  transform: scaleX(1.15);
 }

@@ -4,9 +4,10 @@ import { useSearchParams } from "next/navigation";
 import {
   type FormEvent,
   type MouseEvent,
-  Suspense,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -44,6 +45,7 @@ import {
 } from "../journeys/recent";
 import { HomeOverview } from "./home-overview";
 import { Icon } from "./icon";
+import { usePlannerHistory } from "./planner-history";
 import { ConnectionCard, ModeIcon, modeColor } from "./operational-journey";
 import { type StopSelection, StopCombobox } from "./stop-combobox";
 import {
@@ -94,20 +96,21 @@ function parseDate(value: string) {
     : "";
 }
 
-function PlannerLocation({ onChange }: { onChange: (params: string) => void }) {
-  const params = useSearchParams()?.toString() ?? "";
-  const sync = useEffectEvent(onChange);
-  useEffect(() => {
-    sync(params);
-  }, [params]);
-  return null;
-}
-
 export function JourneyPlanner({
   mapPreview,
 }: {
   mapPreview?: React.ReactNode;
 }) {
+  const params = useSearchParams()?.toString() ?? "";
+  const resultsQuery = useMemo(() => {
+    const route = readJourneyRoute(new URLSearchParams(params));
+    return route && !route.id ? route.query : undefined;
+  }, [params]);
+  const plannerHistory = usePlannerHistory();
+  const [applied, setApplied] = useState<{
+    params: string;
+    previous?: string;
+  }>();
   const [catalog, setCatalog] = useState<StopCatalog>();
   const [recent, setRecent] = useState<RecentSearch[]>([]);
   const [catalogError, setCatalogError] = useState(false);
@@ -122,11 +125,10 @@ export function JourneyPlanner({
   const previousTransferLimit = useRef(maxPlannerTransfers);
   const [maxResults, setMaxResults] = useState(5);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [view, setView] = useState<View>("form");
-  const [outcome, setOutcome] = useState<Outcome>({ kind: "idle" });
+  const [activeView, setView] = useState<View>("form");
+  const [activeOutcome, setOutcome] = useState<Outcome>({ kind: "idle" });
   const [focusTarget, setFocusTarget] = useState<{ id: string }>();
   const searchRequest = useRef<AbortController | null>(null);
-  const lastLocation = useRef("");
   const optionsMotion = useRef<{ animation: Animation; opening: boolean }>(
     null,
   );
@@ -191,23 +193,76 @@ export function JourneyPlanner({
     }
   }, [focusTarget]);
 
-  function syncLocation(params: string, catalog: StopCatalog) {
-    if (params === lastLocation.current) return;
-    lastLocation.current = params;
-    cancelSearch();
-    const restored = readJourneyRoute(new URLSearchParams(params));
-    if (restored && !restored.id) {
-      applyQuery(restored.query, catalog);
-      void run(restored.query, false);
-    } else {
-      setOutcome({ kind: "idle" });
-      setView("form");
-    }
-  }
+  const restoring = params !== applied?.params && params !== applied?.previous;
+  const view = restoring ? (resultsQuery ? "results" : "form") : activeView;
+  const outcome: Outcome = restoring
+    ? resultsQuery
+      ? catalogError && !catalog
+        ? { kind: "error", query: resultsQuery, message: copy.stopsError }
+        : { kind: "loading", query: resultsQuery }
+      : { kind: "idle" }
+    : activeOutcome;
 
-  function replaceLocation(href: string) {
-    lastLocation.current = href.split("?")[1] ?? "";
-    history.replaceState(null, "", href);
+  const restoreLocation = useEffectEvent(() => {
+    if (!restoring) {
+      if (applied?.previous !== undefined && params === applied.params)
+        setApplied({ params });
+      return;
+    }
+    if (!resultsQuery) {
+      cancelSearch();
+      setApplied({ params });
+      setView("form");
+      setOutcome({ kind: "idle" });
+      return;
+    }
+
+    const snapshot = plannerHistory?.read(journeyHref("/", resultsQuery));
+    const available = catalog ?? snapshot?.catalog;
+    if (!available) return;
+
+    cancelSearch();
+    setApplied({ params });
+    if (!catalog) setCatalog(available);
+    applyQuery(resultsQuery, available);
+    if (snapshot) {
+      setView("results");
+      setOutcome({
+        kind: "success",
+        query: resultsQuery,
+        connections: snapshot.connections,
+      });
+      setFocusTarget({ id: "planner-results-heading" });
+    } else {
+      void run(resultsQuery, false);
+    }
+  });
+
+  // The URL is external state. Commit its saved Results rows before paint.
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- History restoration must settle before paint.
+    restoreLocation();
+  }, [params, catalog, applied]);
+
+  useEffect(() => {
+    function discardPendingLocation() {
+      // A quick Back can cancel Next's update from our preceding pushState.
+      setApplied((current) =>
+        current?.previous === undefined ? current : { params: current.params },
+      );
+    }
+    window.addEventListener("popstate", discardPendingLocation);
+    return () => window.removeEventListener("popstate", discardPendingLocation);
+  }, []);
+
+  function updateLocation(href: string, method: "pushState" | "replaceState") {
+    const next = href.split("?")[1] ?? "";
+    // The Next.js search-params hook catches up after our local form update.
+    setApplied({
+      params: next,
+      previous: next === params ? undefined : params,
+    });
+    history[method](null, "", href);
   }
 
   function cancelSearch() {
@@ -229,7 +284,7 @@ export function JourneyPlanner({
   }
 
   function showForm() {
-    if (location.search) replaceLocation("/");
+    if (location.search) updateLocation("/", "replaceState");
     if (searchRequest.current) {
       cancelSearch();
       setOutcome({ kind: "idle" });
@@ -296,8 +351,8 @@ export function JourneyPlanner({
     const animation = form.animate(
       [{ height: from + "px" }, { height: target + "px" }],
       {
-        duration: 220,
-        easing: "cubic-bezier(0.25, 0.65, 0.25, 1)",
+        duration: 240,
+        easing: "cubic-bezier(0.32, 0.72, 0, 1)",
         fill: "both",
       },
     );
@@ -336,7 +391,7 @@ export function JourneyPlanner({
     setView("results");
     setFocusTarget({ id: "planner-results-heading" });
     function reject(failure?: ApiFailure) {
-      if (failure?.error.field) {
+      if (userInitiated && failure?.error.field) {
         setOutcome({
           kind: "error",
           query,
@@ -362,14 +417,19 @@ export function JourneyPlanner({
       const body: unknown = await response.json();
       if (searchRequest.current !== request) return;
       if (response.ok && isSearchSuccess(body)) {
+        const href = journeyHref("/", query);
+        if (catalog) {
+          plannerHistory?.remember(href, {
+            catalog,
+            connections: body.connections,
+          });
+        }
         if (userInitiated) {
           const stored = readRecentSearches();
           const next = addRecentSearch(stored.length ? stored : recent, query);
           writeRecentSearches(next);
           setRecent(next);
-          const href = journeyHref("/", query);
-          lastLocation.current = href.split("?")[1] ?? "";
-          history.pushState(null, "", href);
+          updateLocation(href, "pushState");
         }
         setOutcome({ kind: "success", query, connections: body.connections });
       } else {
@@ -479,13 +539,6 @@ export function JourneyPlanner({
         pointerInput.current = false;
       }}
     >
-      {catalog && (
-        <Suspense fallback={null}>
-          <PlannerLocation
-            onChange={(params) => syncLocation(params, catalog)}
-          />
-        </Suspense>
-      )}
       <p className="sr-only" role="status">
         {searchStatus}
       </p>
@@ -726,18 +779,6 @@ export function JourneyPlanner({
           >
             <legend>{copy.modes}</legend>
             <div className="journey-mode-picker__choices">
-              <button
-                type="button"
-                className="journey-filter"
-                aria-pressed={modes.length === plannerModes.length}
-                onClick={() => {
-                  change("allowedModes");
-                  setModes(plannerModes);
-                }}
-              >
-                <Icon name="departures" />
-                {copy.allModes}
-              </button>
               {plannerModes.map((mode) => (
                 <label
                   key={mode}
@@ -763,6 +804,17 @@ export function JourneyPlanner({
                   <span>{copy[mode]}</span>
                 </label>
               ))}
+              <button
+                type="button"
+                className="journey-filter journey-filter--unavailable"
+                disabled
+                title="Metro není v demonstračním regionu dostupné"
+              >
+                <Icon name="metro" />
+                <span>
+                  Metro <small>Nedostupné</small>
+                </span>
+              </button>
             </div>
             {fieldError("allowedModes")}
           </fieldset>
@@ -909,7 +961,14 @@ export function JourneyPlanner({
               <button
                 type="button"
                 className="live-link"
-                onClick={() => void run(outcome.query)}
+                onClick={() => {
+                  if (restoring && !catalog) {
+                    setCatalogError(false);
+                    setCatalogRetry((current) => current + 1);
+                  } else {
+                    void run(outcome.query, !resultsQuery);
+                  }
+                }}
               >
                 {copy.retry}
               </button>
@@ -922,20 +981,32 @@ export function JourneyPlanner({
                   {copy.displayed} <b>{outcome.connections.length}</b>
                 </p>
                 <ol className="live-cards" aria-label={copy.summary}>
-                  {outcome.connections.map((connection, index) => (
-                    <li key={connection.id}>
-                      <ConnectionCard
-                        connection={connection}
-                        id={"planner-connection-" + index}
-                        name={stopName}
-                        href={journeyHref(
-                          detailPath,
-                          outcome.query,
-                          connection.id,
-                        )}
-                      />
-                    </li>
-                  ))}
+                  {outcome.connections.map((connection, index) => {
+                    const href = journeyHref(
+                      detailPath,
+                      outcome.query,
+                      connection.id,
+                    );
+                    const resultsHref = journeyHref("/", outcome.query);
+                    return (
+                      <li key={connection.id}>
+                        <ConnectionCard
+                          connection={connection}
+                          id={"planner-connection-" + index}
+                          name={stopName}
+                          href={href}
+                          onOpen={() => {
+                            if (
+                              location.pathname + location.search ===
+                              resultsHref
+                            ) {
+                              plannerHistory?.openDetail(href, resultsHref);
+                            }
+                          }}
+                        />
+                      </li>
+                    );
+                  })}
                 </ol>
               </>
             ) : (

@@ -1225,16 +1225,6 @@ html body .home--operational .search-panel .live-options > summary {
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .connection-page__header,
-  .connection-page__summary,
-  .connection-page__itinerary,
-  .connection-page__map,
-  .connection-page--map .live-detail--map {
-    animation: cedis-detail-enter 240ms var(--motion-ease) both;
-  }
-  .connection-page__map {
-    animation-delay: 40ms;
-  }
   .home--operational .live-card.journey-card {
     transition:
       background-color 180ms var(--motion-ease),
@@ -1255,17 +1245,6 @@ html body .home--operational .search-panel .live-options > summary {
     transform: scale(0.98);
   }
 }
-@keyframes cedis-detail-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Light surfaces follow the same hierarchy and geometry as the dark planner. */
 .search-panel .journey-mode-picker__choices {
   background: light-dark(#f0eee8, #0e1722);
@@ -1378,37 +1357,45 @@ html body .home--operational .search-panel .live-options > summary {
   .live-workspace[data-view="results"] .live-results__header,
   .tickets-screen,
   .personal-screen,
-  .region-map-page > header {
-    animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
+  .region-map-page > header,
+  .connection-page__header,
+  .connection-page__summary,
+  .connection-page__map > h2,
+  .departure-results {
+    animation: cedis-motion-enter var(--motion-content) var(--motion-ease)
+      backwards;
   }
-  .live-cards > li {
-    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+  .live-workspace[data-view="results"] .live-cards > li {
+    animation: cedis-motion-enter var(--motion-content) var(--motion-ease)
       backwards;
   }
   .live-cards > li:nth-child(2) {
-    animation-delay: 24ms;
+    animation-delay: 20ms;
   }
   .live-cards > li:nth-child(3) {
-    animation-delay: 48ms;
+    animation-delay: 40ms;
   }
   .live-cards > li:nth-child(n + 4) {
-    animation-delay: 72ms;
+    animation-delay: 60ms;
   }
-  .connection-page__summary {
-    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+  .connection-page .journey-story__leg {
+    animation: cedis-motion-enter var(--motion-content) 24ms var(--motion-ease)
       backwards;
-  }
-  .connection-page__itinerary {
-    animation: cedis-motion-enter var(--motion-content) 24ms
-      var(--motion-settle) backwards;
   }
   .connection-page .journey-story__endpoint::after,
   .connection-page .journey-story__intermediate::before {
-    animation: cedis-rail-fade var(--motion-content) var(--motion-settle)
+    transform-origin: top;
+    animation: cedis-rail-reveal var(--motion-content) 40ms var(--motion-ease)
+      backwards;
+  }
+  .connection-page .journey-story__endpoint::before,
+  .connection-page .journey-story__intermediate .live-call::before {
+    animation: cedis-motion-fade var(--motion-standard) 70ms var(--motion-ease)
       backwards;
   }
   .connection-page .journey-story__transfer {
-    animation: cedis-motion-enter 200ms 50ms var(--motion-ease) backwards;
+    animation: cedis-motion-enter var(--motion-content) 50ms var(--motion-ease)
+      backwards;
   }
   .search-panel .journey-mode-picker__choices .journey-filter {
     transition:
@@ -1433,26 +1420,45 @@ html body .home--operational .search-panel .live-options > summary {
   .cedis-map-stop-list > summary::before {
     transition: rotate var(--motion-standard) var(--motion-settle);
   }
-  .region-map-page .cedis-map-stage {
-    animation: cedis-motion-enter var(--motion-content) var(--motion-settle)
+  .cedis-map-frame[data-map-status="ready"] .cedis-map-canvas,
+  .cedis-map-stage .cedis-map-selection,
+  .search-disclosure[open] > .search-disclosure__body,
+  .live-native-picker[open] > .live-native-picker__panel {
+    animation: cedis-motion-fade var(--motion-content) var(--motion-ease)
       backwards;
   }
-  .departures-screen .departure-board > li {
-    animation: cedis-motion-enter 220ms var(--motion-ease) backwards;
+  .site-toolbar .dock a {
+    transition:
+      background-color var(--motion-standard) var(--motion-ease),
+      color var(--motion-standard) var(--motion-ease),
+      transform var(--motion-fast) var(--motion-ease);
+  }
+  .site-toolbar .dock a:active {
+    transform: scale(0.94);
+  }
+  .departure-submit {
+    transition: transform var(--motion-fast) var(--motion-ease);
+  }
+  .departure-submit:active {
+    transform: scale(0.98);
   }
   html.theme-transitioning body,
   html.theme-transitioning .site-toolbar,
   html.theme-transitioning .dock,
   html.theme-transitioning .search-panel,
+  html.theme-transitioning .stop-fields,
+  html.theme-transitioning .search-disclosure > summary,
+  html.theme-transitioning .home-overview,
+  html.theme-transitioning .personal-screen section,
   html.theme-transitioning .journey-card,
   html.theme-transitioning .journey-story__leg,
   html.theme-transitioning .connection-page__summary,
   html.theme-transitioning .tickets-empty,
   html.theme-transitioning .cedis-map-stop-list {
     transition:
-      background-color 220ms var(--motion-ease),
-      color 220ms var(--motion-ease),
-      border-color 220ms var(--motion-ease);
+      background-color var(--motion-content) var(--motion-ease),
+      color var(--motion-content) var(--motion-ease),
+      border-color var(--motion-content) var(--motion-ease);
   }
   @media (hover: hover) {
     .home--operational .live-card.journey-card:hover {
@@ -1494,6 +1500,10 @@ html body .home--operational .search-panel .live-options > summary {
       grid-template-rows: minmax(0, 1fr);
       opacity: 1;
       visibility: visible;
+      @starting-style {
+        grid-template-rows: minmax(0, 0fr);
+        opacity: 0;
+      }
     }
     .disclosure-clip {
       min-block-size: 0;
@@ -1509,8 +1519,8 @@ html body .home--operational .search-panel .live-options > summary {
 
 @keyframes cedis-motion-enter {
   from {
-    opacity: 0.2;
-    transform: translateY(6px);
+    opacity: 0.25;
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -1518,9 +1528,15 @@ html body .home--operational .search-panel .live-options > summary {
   }
 }
 
-@keyframes cedis-rail-fade {
+@keyframes cedis-motion-fade {
   from {
-    opacity: 0.25;
+    opacity: 0.3;
+  }
+}
+@keyframes cedis-rail-reveal {
+  from {
+    opacity: 0;
+    transform: scaleY(0);
   }
 }
 
@@ -1579,8 +1595,33 @@ html body .home--operational .search-panel .live-options > summary {
   font-weight: 650;
 }
 .home--operational .home-region .home-map-preview {
-  max-height: 12rem;
+  min-height: 7.5rem;
+  max-height: 16rem;
   margin-block: 0.75rem;
+}
+.home-region__footer,
+.home-region__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.home-region__footer {
+  justify-content: space-between;
+  align-items: end;
+}
+.home-region .home-region__description {
+  margin-bottom: 0.5rem;
+}
+.home-region__facts .home-region__count,
+.home-region__facts .home-region__modes {
+  margin: 0;
+}
+.home-region__facts .home-region__modes {
+  color: var(--color-secondary);
+}
+.home-region__modes [data-mode] svg {
+  color: var(--mode-color);
 }
 .home--operational .home-region .map-action {
   min-height: 2.75rem;
@@ -1588,5 +1629,142 @@ html body .home--operational .search-panel .live-options > summary {
 @media (min-width: 64rem) {
   .home--operational .home-overview {
     padding: 1.5rem;
+  }
+}
+
+/* A clear, touch-sized route back to the previous journey screen. */
+.connection-page .connection-page__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem 0.4rem 0.55rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.connection-page .connection-page__back svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--color-accent);
+}
+.connection-page .connection-page__back:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .connection-page .connection-page__back:hover {
+    background: var(--color-raised);
+    border-color: var(--color-control-line);
+    color: var(--color-ink);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .connection-page .connection-page__back {
+    transition:
+      background-color 120ms var(--motion-ease),
+      border-color 120ms var(--motion-ease),
+      transform 120ms var(--motion-ease);
+  }
+  .connection-page .connection-page__back:active {
+    transform: scale(0.98);
+  }
+}
+
+/* Keep the theme control clearly visible within Settings on every screen. */
+.personal-screen .theme-toggle--settings {
+  display: inline-flex;
+  min-width: 13rem;
+  margin-block-start: 0.5rem;
+  background: var(--color-surface);
+}
+.personal-screen .theme-toggle--settings[aria-pressed="true"] {
+  background: var(--color-raised);
+}
+.theme-toggle__state {
+  margin-inline-start: auto;
+  color: var(--color-secondary);
+  font-size: 0.8125rem;
+}
+
+/* Keep the application shell stable while the two page snapshots move together. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-page-transition] .page-content {
+    view-transition-name: cedis-page;
+  }
+  .page-content {
+    overflow-x: clip;
+  }
+  html[data-page-transition]::view-transition-old(root) {
+    animation: none;
+    opacity: 0;
+  }
+  html[data-page-transition]::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(cedis-page) {
+    animation-duration: 0s;
+  }
+  ::view-transition-old(cedis-page),
+  ::view-transition-new(cedis-page) {
+    animation-duration: var(--motion-panel);
+    animation-timing-function: var(--motion-ease);
+    animation-fill-mode: both;
+    mix-blend-mode: normal;
+    background: var(--color-canvas);
+    width: 100%;
+    height: 100%;
+    object-fit: none;
+    object-position: top left;
+    will-change: transform;
+  }
+  html[data-page-direction="forward"]::view-transition-old(cedis-page) {
+    animation-name: cedis-page-out-left;
+  }
+  html[data-page-direction="forward"]::view-transition-new(cedis-page) {
+    animation-name: cedis-page-in-right;
+  }
+  html[data-page-direction="backward"]::view-transition-old(cedis-page) {
+    animation-name: cedis-page-out-right;
+  }
+  html[data-page-direction="backward"]::view-transition-new(cedis-page) {
+    animation-name: cedis-page-in-left;
+  }
+}
+@keyframes cedis-page-out-left {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+@keyframes cedis-page-in-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cedis-page-out-right {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+@keyframes cedis-page-in-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
   }
 }

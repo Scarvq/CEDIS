@@ -186,6 +186,17 @@ h2 {
   width: 1.25rem;
   height: 1.25rem;
 }
+.dock__label--compact {
+  display: none;
+}
+@media (width < 48rem) {
+  .dock__label--wide {
+    display: none;
+  }
+  .dock__label--compact {
+    display: inline;
+  }
+}
 .dock a:hover,
 .dock a[aria-current="page"] {
   background: var(--color-accent-soft);
@@ -489,9 +500,6 @@ fieldset:disabled .primary-button--disabled {
     transition:
       background-color 180ms var(--motion-ease),
       color 180ms var(--motion-ease);
-  }
-  .departures-screen {
-    animation: cedis-detail-enter 240ms var(--motion-ease) both;
   }
 }
 

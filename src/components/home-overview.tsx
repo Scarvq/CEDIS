@@ -8,7 +8,7 @@ import {
 } from "../journeys/contract";
 import type { RecentSearch } from "../journeys/recent";
 import { Icon } from "./icon";
-import { ModeIcon } from "./operational-journey";
+import { ModeIcon, modeColor } from "./operational-journey";
 
 const lastUsed = new Intl.DateTimeFormat("cs-CZ", {
   timeZone: "Europe/Prague",
@@ -82,24 +82,32 @@ export function HomeOverview({
       <section className="home-region" aria-labelledby="home-region-heading">
         <h2 id="home-region-heading">Demonstrační region CEDIS</h2>
         {mapPreview}
-        <p>Fiktivní síť a ukázkové jízdní řády.</p>
-        {catalog && (
-          <p className="home-region__count">
-            <strong>{catalog.stops.length}</strong> zastávek
-          </p>
-        )}
-        <ul className="home-region__modes" aria-label="Druhy dopravy">
-          {plannerModes.map((mode) => (
-            <li key={mode}>
-              <ModeIcon mode={mode} />
-              {messages.operational[mode]}
-            </li>
-          ))}
-        </ul>
-        <Link className="map-action" href="/mapa" prefetch={false}>
-          <Icon name="map" />
-          Otevřít mapu regionu
-        </Link>
+        <div className="home-region__footer">
+          <div>
+            <p className="home-region__description">
+              Fiktivní síť a ukázkové jízdní řády.
+            </p>
+            <div className="home-region__facts">
+              {catalog && (
+                <p className="home-region__count">
+                  <strong>{catalog.stops.length}</strong> zastávek
+                </p>
+              )}
+              <ul className="home-region__modes" aria-label="Druhy dopravy">
+                {plannerModes.map((mode) => (
+                  <li key={mode} data-mode={modeColor(mode)}>
+                    <ModeIcon mode={mode} />
+                    {messages.operational[mode]}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <Link className="map-action" href="/mapa" prefetch={false}>
+            <Icon name="map" />
+            Otevřít mapu regionu
+          </Link>
+        </div>
       </section>
     </aside>
   );

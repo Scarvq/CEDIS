@@ -13,7 +13,11 @@ import { themeStorageKey } from "../src/components/theme-preference";
 import { messages } from "../src/i18n";
 
 const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname }));
+vi.mock("next/navigation", () => ({
+  usePathname,
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 beforeEach(() => usePathname.mockReturnValue("/"));
 

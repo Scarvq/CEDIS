@@ -12,9 +12,19 @@ const tabs = [
   { href: "/", label: navigation.planner, icon: "search" },
   { href: "/odjezdy", label: navigation.departures, icon: "departures" },
   { href: "/jizdenky", label: navigation.tickets, icon: "ticket" },
-  { href: "/mapa", label: messages.maps.title, icon: "map" },
+  {
+    href: "/mapa",
+    label: messages.maps.title,
+    compactLabel: navigation.mapShort,
+    icon: "map",
+  },
   { href: "/osobni", label: "Nastavení", icon: "person" },
-] satisfies readonly { href: string; label: string; icon: IconName }[];
+] satisfies readonly {
+  href: string;
+  label: string;
+  compactLabel?: string;
+  icon: IconName;
+}[];
 
 export function SiteNavigation() {
   const pathname = usePathname();
@@ -42,17 +52,25 @@ export function SiteNavigation() {
         <CedisWordmark />
       </Link>
       <nav aria-label={navigation.label} className="dock">
-        {tabs.map(({ href, icon, label }) => {
+        {tabs.map(({ href, icon, label, compactLabel }) => {
           const content = (
             <>
               <Icon name={icon} />
-              <span>{label}</span>
+              {compactLabel ? (
+                <>
+                  <span className="dock__label--wide">{label}</span>
+                  <span className="dock__label--compact">{compactLabel}</span>
+                </>
+              ) : (
+                <span>{label}</span>
+              )}
             </>
           );
           return href ? (
             <Link
               key={label}
               href={href}
+              aria-label={compactLabel ? label : undefined}
               aria-current={
                 pathname === href
                   ? "page"

@@ -88,7 +88,11 @@ export default async function DeparturesPage({
           Zobrazit odjezdy
         </button>
       </form>
-      <section aria-live="polite">
+      <section
+        className="departure-results"
+        key={JSON.stringify([selected.id, date, time])}
+        aria-live="polite"
+      >
         <h2>{selected.name}</h2>
         <p>
           {unavailable

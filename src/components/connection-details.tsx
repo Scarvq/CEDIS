@@ -9,6 +9,7 @@ import type { JourneySearchRequest, PlannerStop } from "../journeys/contract";
 import type { JourneyConnection } from "../search/types";
 import type { StopId } from "../transport/model";
 import { Icon } from "./icon";
+import { ResultsBackLink } from "./results-back-link";
 import { JourneyMapContent } from "./journey-map-content";
 import { JourneySummary, OperationalTimeline } from "./operational-journey";
 
@@ -37,18 +38,21 @@ export function ConnectionDetails({
       }
     >
       <header className="connection-page__header">
-        <Link
-          className="live-link connection-page__back"
-          href={
-            map
-              ? journeyHref(detailPath, query, connection.id)
-              : journeyHref("/", query)
-          }
-          prefetch={false}
-        >
-          <Icon name="left" />
-          {map ? messages.maps.backDetail : messages.operational.backResults}
-        </Link>
+        {map ? (
+          <Link
+            className="live-link connection-page__back"
+            href={journeyHref(detailPath, query, connection.id)}
+            prefetch={false}
+          >
+            <Icon name="left" />
+            {messages.maps.backDetail}
+          </Link>
+        ) : (
+          <ResultsBackLink href={journeyHref("/", query)}>
+            <Icon name="left" />
+            {messages.operational.backResults}
+          </ResultsBackLink>
+        )}
         <h1 id="hlavni-obsah" tabIndex={-1}>
           {title}
         </h1>

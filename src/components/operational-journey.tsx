@@ -72,11 +72,13 @@ export function ConnectionCard({
   name,
   href,
   id,
+  onOpen,
 }: {
   connection: JourneyConnection;
   name: StopName;
   id: string;
   href: string;
+  onOpen?: () => void;
 }) {
   const {
     departure,
@@ -90,6 +92,7 @@ export function ConnectionCard({
   return (
     <Link
       href={href}
+      onNavigate={onOpen}
       prefetch={false}
       className="journey-card surface live-card"
       id={id}

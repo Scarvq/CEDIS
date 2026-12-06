@@ -86,7 +86,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .live-results,
   .live-detail,
   .live-itinerary,
   .live-detail--map > div:not([hidden]) {

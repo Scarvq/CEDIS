@@ -2,16 +2,24 @@ import type { ReactNode } from "react";
 import { LogoMark } from "./logo-mark";
 
 const paths = {
+  metro: (
+    <>
+      <path d="M1.5 16V9a3 3 0 0 1 3-3H18a4.5 4.5 0 0 1 4.5 4.5V16H1.5Z" />
+      <path d="M4.5 10h3M9 6v10m4-10v10m2-6h3m1 0h1M3 19h18" />
+    </>
+  ),
   bus: (
     <>
-      <rect x="3" y="6" width="18" height="11" rx="2" />
-      <path d="M3 12h18M8 7v5m5-5v5m4-5v5M7 17v2m10-2v2" />
+      <path d="M1.5 16V8a2 2 0 0 1 2-2H18l4.5 4v6h-21Z" />
+      <path d="M1.5 11h21M7 6v5m5-5v5m5-5v5" />
+      <circle cx="6" cy="18" r="1.5" />
+      <circle cx="18" cy="18" r="1.5" />
     </>
   ),
   tram: (
     <>
-      <rect x="3" y="8" width="18" height="10" rx="2" />
-      <path d="M3 13h18M8 18v2m8-2v2m-4-12V4m-3 0h6" />
+      <rect x="3" y="8" width="18" height="9" rx="2" />
+      <path d="M3 12h18M8 8v4m4-4v4m4-4v4M8 5l4 3 4-3M3 20h18" />
     </>
   ),
   trolley: (

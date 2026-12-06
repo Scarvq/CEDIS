@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppShell } from "../src/components/app-shell";
 import { ConnectionDetails } from "../src/components/connection-details";
@@ -28,6 +29,7 @@ import { pragueDeparture } from "../src/journeys/time";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(location.search),
 }));
 
@@ -220,8 +222,11 @@ describe("operational planner", () => {
     ).toHaveLength(0);
     const modeGroup = screen.getByRole("group", { name: copy.modes });
     expect(
-      within(modeGroup).getByRole("button", { name: copy.allModes }),
-    ).toHaveAttribute("aria-pressed", "true");
+      within(modeGroup).queryByRole("button", { name: copy.allModes }),
+    ).toBeNull();
+    expect(
+      within(modeGroup).getByRole("button", { name: /Metro Nedostupné/i }),
+    ).toBeDisabled();
     for (const mode of [copy.rail, copy.bus, copy.tram]) {
       const modeControl = within(modeGroup).getByRole("checkbox", {
         name: mode,
@@ -239,6 +244,42 @@ describe("operational planner", () => {
       allowedModes: ["rail", "bus", "tram"],
       serviceDate: "2026-11-20",
     });
+  });
+
+  it("renders the Results workspace on the server for a valid search URL", () => {
+    history.replaceState(null, "", journeyHref("/", query));
+    const markup = renderToString(<JourneyPlanner />);
+
+    expect(markup).toContain('data-view="results"');
+    expect(markup).not.toContain('data-view="form"');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reuses completed Results after a planner remount without waiting for stops", async () => {
+    const { rerender } = render(
+      <AppShell>
+        <JourneyPlanner key="initial" />
+      </AppShell>,
+    );
+    await waitFor(() => expect(origin()).toBeEnabled());
+    fillValidQuery();
+    fireEvent.click(submit());
+    const result = await screen.findByRole("link", { name: /Detail spojení/ });
+    const href = result.getAttribute("href");
+    expect(searchCalls()).toHaveLength(1);
+
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+    rerender(
+      <AppShell>
+        <JourneyPlanner key="restored" />
+      </AppShell>,
+    );
+
+    expect(workspace()).toHaveAttribute("data-view", "results");
+    expect(
+      screen.getByRole("link", { name: /Detail spojení/ }),
+    ).toHaveAttribute("href", href);
+    expect(searchCalls()).toHaveLength(1);
   });
 
   it("restores results and filter inputs from the URL without logging a new search", async () => {
@@ -346,10 +387,6 @@ describe("operational planner", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: copy.rail }));
     fireEvent.click(screen.getByRole("checkbox", { name: copy.bus }));
     expect(screen.getByRole("checkbox", { name: copy.tram })).toBeChecked();
-    expect(screen.getByRole("button", { name: copy.allModes })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
     expect(document.querySelector(".live-options")).not.toHaveAttribute("open");
     fireEvent.click(submit());
     await screen.findByRole("link", { name: /Detail spojení/ });
@@ -358,23 +395,21 @@ describe("operational planner", () => {
     });
   });
 
-  it("restores every supported mode and the previous transfer limit", async () => {
+  it("allows reselecting supported modes and restores the previous transfer limit", async () => {
     await renderPlanner();
     fillValidQuery();
-    const all = screen.getByRole("button", { name: copy.allModes });
     const rail = screen.getByRole("checkbox", { name: copy.rail });
     const bus = screen.getByRole("checkbox", { name: copy.bus });
     const tram = screen.getByRole("checkbox", { name: copy.tram });
-    expect(all).toHaveAttribute("aria-pressed", "true");
-
     fireEvent.click(rail);
     fireEvent.click(tram);
-    expect(all).toHaveAttribute("aria-pressed", "false");
     expect(bus).toBeChecked();
-    fireEvent.click(all);
+    expect(rail).not.toBeChecked();
+    expect(tram).not.toBeChecked();
+    fireEvent.click(rail);
+    fireEvent.click(tram);
     expect(rail).toBeChecked();
     expect(tram).toBeChecked();
-    expect(all).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(screen.getByText(copy.options));
     const limit = screen.getByLabelText(copy.transfers);

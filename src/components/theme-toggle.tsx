@@ -38,18 +38,25 @@ function toggleTheme() {
   window.dispatchEvent(new Event(themeChange));
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ settings = false }: { settings?: boolean }) {
   const dark = useSyncExternalStore(subscribe, isDark, () => true);
 
   return (
     <button
-      className="theme-toggle"
+      className={
+        settings ? "theme-toggle theme-toggle--settings" : "theme-toggle"
+      }
       type="button"
       aria-pressed={dark}
       onClick={toggleTheme}
     >
       <Icon name="theme" />
       <span>{messages.navigation.darkMode}</span>
+      {settings && (
+        <span className="theme-toggle__state" aria-hidden="true">
+          {dark ? "Zapnuto" : "Vypnuto"}
+        </span>
+      )}
     </button>
   );
 }
