@@ -135,6 +135,7 @@
   background: var(--color-accent-soft);
 }
 .cedis-map-source {
+  max-inline-size: calc(100% - 0.8rem);
   position: absolute;
   z-index: 3;
   inset-inline-start: 0.4rem;
@@ -566,4 +567,15 @@
     border-color: #91aabb;
     color: #274d5b;
   }
+}
+
+.cedis-map-frame[data-basemap="protomaps"] .cedis-map-place {
+  display: none;
+}
+.cedis-basemap-retry {
+  margin-inline-start: 0.4rem;
+  color: var(--color-accent);
+  text-decoration: underline;
+  cursor: pointer;
+  pointer-events: auto;
 }

@@ -1,3 +1,9 @@
+import {
+  basemapLayers,
+  basemapUrl,
+  registerBasemapProtocol,
+  withBasemap,
+} from "../src/maps/basemap";
 // @vitest-environment node
 
 import { readFileSync } from "node:fs";
@@ -405,4 +411,59 @@ it("only exposes whole map controls outside other touch targets and overlays", (
   expect([
     ...availableMapTargets([targets[1], targets[0]], viewport, []),
   ]).toEqual(["neighbor"]);
+});
+
+it("places the real basemap above the schematic and below all fictional overlays", async () => {
+  const network = await projectNetwork(provider);
+  const schematic = schematicStyle(network, "light");
+  const style = withBasemap(schematic, "light", "https://cedis.example");
+  expect(style.sources.protomaps).toEqual({
+    type: "vector",
+    url: "pmtiles://https://cedis.example/basemap/cedis.pmtiles",
+  });
+  expect(style.sources.network).toBe(schematic.sources.network);
+  const layerIds = style.layers.map(({ id }) => id);
+  expect(layerIds.indexOf("paper")).toBeLessThan(
+    layerIds.indexOf("basemap-background"),
+  );
+  expect(layerIds.indexOf("basemap-places_locality")).toBeLessThan(
+    layerIds.indexOf("network-rail"),
+  );
+  expect(layerIds.at(-1)).toBe("journey-tram");
+  expect(style.glyphs).toContain("/basemap/fonts/{fontstack}/{range}.pbf");
+  expect(style.sprite).toBeUndefined();
+});
+
+it("keeps the basemap layer layout stable across both themes and removes icon-based POIs", () => {
+  const dark = basemapLayers("dark");
+  const light = basemapLayers("light");
+  expect(dark.map(({ id }) => id)).toEqual(light.map(({ id }) => id));
+  expect(dark.find(({ id }) => id === "basemap-water")?.paint).not.toEqual(
+    light.find(({ id }) => id === "basemap-water")?.paint,
+  );
+  for (const layer of dark.filter((layer) => layer.type === "symbol")) {
+    expect(layer.layout?.["icon-image"]).toBeUndefined();
+    expect(layer.layout?.["text-font"]).toEqual(["Noto Sans Regular"]);
+    expect(layer.id).not.toBe("basemap-pois");
+  }
+});
+
+it("supports a configurable same-origin PMTiles archive and rejects other origins", () => {
+  const origin = "https://cedis.example";
+  expect(basemapUrl(origin, "/tiles/czechia.pmtiles")).toBe(
+    "pmtiles://https://cedis.example/tiles/czechia.pmtiles",
+  );
+  expect(() => basemapUrl(origin, "//tiles.example/czechia.pmtiles")).toThrow(
+    "app origin",
+  );
+});
+
+it("registers PMTiles once per MapLibre instance", () => {
+  const registrations: string[] = [];
+  const first = (scheme: string) => registrations.push(scheme);
+  const next = (scheme: string) => registrations.push(scheme);
+  registerBasemapProtocol(first);
+  registerBasemapProtocol(first);
+  registerBasemapProtocol(next);
+  expect(registrations).toEqual(["pmtiles", "pmtiles"]);
 });

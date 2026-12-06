@@ -1,6 +1,12 @@
 "use client";
 
-import type { GeoJSONSource, Map as LibreMap, Marker } from "maplibre-gl";
+import type {
+  ErrorEvent as MapErrorEvent,
+  GeoJSONSource,
+  Map as LibreMap,
+  Marker,
+} from "maplibre-gl";
+import { basemapAttribution, basemapId } from "../maps/basemap-config";
 import { useEffect, useRef, useState } from "react";
 import { messages } from "../i18n";
 import { plannerModes } from "../journeys/contract";
@@ -29,7 +35,8 @@ interface MapCanvasProps {
   readonly network: MapNetwork;
   readonly drawing: MapDrawing;
   readonly selected: StopId | undefined;
-  readonly onSelect: (id: StopId, trigger: HTMLButtonElement) => void;
+  readonly onSelect?: (id: StopId, trigger: HTMLButtonElement) => void;
+  readonly preview?: boolean;
   readonly onReady?: (ready: true) => void;
 }
 
@@ -50,6 +57,7 @@ export function MapCanvas({
   selected,
   onSelect,
   onReady,
+  preview = false,
 }: MapCanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const controls = useRef<MapControls | null>(null);
@@ -63,6 +71,9 @@ export function MapCanvas({
     "loading",
   );
   const [attempt, setAttempt] = useState(0);
+  const [basemap, setBasemap] = useState<"protomaps" | "schematic">(
+    "protomaps",
+  );
 
   useEffect(() => {
     if (phase === "ready") controls.current?.layout();
@@ -86,6 +97,8 @@ export function MapCanvas({
     let theme: MutationObserver | undefined;
     let disposed = false;
     let initialized = false;
+    let restoreSchematic: (() => void) | undefined;
+    let renderedBasemap: typeof basemap = "schematic";
     let revision = 0;
     const markers: {
       id: StopId;
@@ -100,17 +113,25 @@ export function MapCanvas({
       element: HTMLSpanElement;
       marker: Marker;
     }[] = [];
-    const timer = window.setTimeout(fail, 12_000);
+    const timer = window.setTimeout(() => {
+      if (restoreSchematic) {
+        restoreSchematic();
+        fallbackTimer = window.setTimeout(fail, 4_000);
+      } else {
+        fail();
+      }
+    }, 8_000);
+    let fallbackTimer: number | undefined;
 
     function release() {
       if (disposed) return;
       disposed = true;
       window.clearTimeout(timer);
+      window.clearTimeout(fallbackTimer);
       resize?.disconnect();
       theme?.disconnect();
       for (const { marker } of [...markers, ...places]) marker.remove();
       if (map) {
-        map.off("error", fail);
         map.off("webglcontextlost", fail);
         map.remove();
       }
@@ -125,21 +146,64 @@ export function MapCanvas({
       queueMicrotask(release);
     }
 
-    void import("maplibre-gl")
-      .then(({ Map: MapRenderer, Marker, LngLatBounds, setWorkerUrl }) => {
+    void Promise.all([import("maplibre-gl"), import("../maps/basemap")])
+      .then(([mapLibre, cartography]) => {
+        const {
+          Map: MapRenderer,
+          Marker,
+          LngLatBounds,
+          setWorkerUrl,
+          addProtocol,
+        } = mapLibre;
         if (disposed) return;
         // The bundler emits the module worker as a same-origin static asset.
         setWorkerUrl(
           new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url)
             .href,
         );
+        const initialTheme = lightTheme();
+        const schematic = schematicStyle(network, initialTheme);
+        let style = schematic;
+        const origin = window.location.origin;
+        const protocol = cartography.registerBasemapProtocol(addProtocol);
+        try {
+          style = cartography.withBasemap(schematic, initialTheme, origin);
+        } catch {
+          // An invalid source configuration still allows the Demo Region map to render.
+        }
+        const fitOptions = {
+          padding: preview ? 24 : { top: 46, bottom: 58, left: 37, right: 37 },
+          maxZoom: 12.6,
+          duration: 0,
+        };
+
+        function drawingBounds() {
+          const view = currentDrawing.current;
+          const stops = network.stops.features;
+          const focused = stops.filter(({ id }) => view.roles.has(id));
+          const bounds = new LngLatBounds();
+          if (focused.length || !view.lines.features.length) {
+            for (const stop of focused.length ? focused : stops) {
+              bounds.extend(stop.geometry.coordinates);
+            }
+          } else {
+            for (const route of view.lines.features) {
+              for (const position of route.geometry.coordinates) {
+                bounds.extend(position);
+              }
+            }
+          }
+          return bounds;
+        }
+
         const renderer = new MapRenderer({
           container: element,
-          style: schematicStyle(network, lightTheme()),
-          center: network.stops.features[0].geometry.coordinates,
-          zoom: 9,
+          style,
+          bounds: drawingBounds(),
+          fitBoundsOptions: fitOptions,
           minZoom: 4,
           maxZoom: 18,
+          interactive: !preview,
           attributionControl: false,
           dragRotate: false,
           pitchWithRotate: false,
@@ -151,9 +215,37 @@ export function MapCanvas({
           locale: { "Map.Title": copy.canvas },
         });
         map = renderer;
-        renderer.touchZoomRotate.disableRotation();
+        if (!preview) renderer.touchZoomRotate.disableRotation();
         renderer.getCanvas().setAttribute("aria-label", copy.canvas);
-        renderer.on("error", fail);
+        if (style !== schematic) {
+          renderedBasemap = "protomaps";
+          const baseLayerIds = style.layers
+            .filter(({ id }) => id.startsWith("basemap-"))
+            .map(({ id }) => id);
+          restoreSchematic = () => {
+            restoreSchematic = undefined;
+            renderedBasemap = "schematic";
+            cartography.resetBasemapArchive(protocol, origin);
+            for (const id of baseLayerIds) {
+              if (renderer.getLayer(id)) renderer.removeLayer(id);
+            }
+            if (renderer.getSource(basemapId)) renderer.removeSource(basemapId);
+            setBasemap("schematic");
+          };
+        }
+        renderer.on("error", (event: MapErrorEvent & { sourceId?: string }) => {
+          if (
+            restoreSchematic &&
+            (!event.sourceId || event.sourceId === basemapId)
+          ) {
+            // Let the source finish dispatching before removing its layers.
+            queueMicrotask(() => {
+              if (!disposed) restoreSchematic?.();
+            });
+          } else if (event.sourceId !== basemapId) {
+            fail();
+          }
+        });
         renderer.on("webglcontextlost", fail);
         renderer.on("moveend", layout);
 
@@ -167,6 +259,19 @@ export function MapCanvas({
           if (!initialized || disposed) return;
           const activeTheme = lightTheme();
           const palette = mapPalettes[activeTheme];
+          if (restoreSchematic) {
+            for (const layer of cartography.basemapLayers(activeTheme)) {
+              for (const [property, value] of Object.entries(
+                layer.paint ?? {},
+              )) {
+                renderer.setPaintProperty(
+                  layer.id,
+                  property as Parameters<LibreMap["setPaintProperty"]>[1],
+                  value,
+                );
+              }
+            }
+          }
           for (const layer of cartographyStyle(activeTheme)) {
             if (layer.type === "background")
               renderer.setPaintProperty(
@@ -242,7 +347,7 @@ export function MapCanvas({
           label.textContent = stop.properties.name;
           label.setAttribute("aria-hidden", "true");
           button.append(label);
-          button.onclick = () => selectStop.current(stop.id, button);
+          button.onclick = () => selectStop.current?.(stop.id, button);
           const position = stop.geometry.coordinates;
           const marker = new Marker({ element: button, anchor: "center" })
             .setLngLat(position)
@@ -251,22 +356,7 @@ export function MapCanvas({
         }
 
         function fit() {
-          const view = currentDrawing.current;
-          const focused = markers.filter(({ id }) => view.roles.has(id));
-          const visible = focused.length ? focused : markers;
-          const bounds = new LngLatBounds();
-          if (focused.length || !view.lines.features.length) {
-            for (const marker of visible) bounds.extend(marker.position);
-          } else {
-            for (const route of view.lines.features)
-              for (const position of route.geometry.coordinates)
-                bounds.extend(position);
-          }
-          renderer.fitBounds(bounds, {
-            padding: { top: 46, bottom: 44, left: 37, right: 37 },
-            maxZoom: 12.6,
-            duration: 0,
-          });
+          renderer.fitBounds(drawingBounds(), fitOptions);
         }
 
         function reveal(position: [number, number]) {
@@ -453,6 +543,8 @@ export function MapCanvas({
             renderer.getContainer().dataset.renderedJourney =
               view.id ?? "network";
             window.clearTimeout(timer);
+            window.clearTimeout(fallbackTimer);
+            setBasemap(renderedBasemap);
             setPhase("ready");
             onReady?.(true);
           });
@@ -467,20 +559,33 @@ export function MapCanvas({
             select,
             fit,
             zoom: (increment) =>
-              renderer.zoomTo(renderer.getZoom() + increment, { duration: 0 }),
+              renderer.zoomTo(renderer.getZoom() + increment, {
+                duration: 0,
+              }),
           };
           show(currentDrawing.current);
         });
       })
       .catch(fail);
     return release;
-  }, [network, attempt, onReady]);
+  }, [network, attempt, onReady, preview]);
+
+  function retry() {
+    setBasemap("protomaps");
+    setPhase("loading");
+    setAttempt((value) => value + 1);
+  }
 
   return (
-    <div className="cedis-map-frame" data-map-status={phase}>
+    <div
+      className="cedis-map-frame"
+      data-map-status={phase}
+      data-basemap={basemap}
+    >
       <div
         className="cedis-map-canvas"
         aria-hidden={phase !== "ready"}
+        inert={preview || phase !== "ready"}
         ref={host}
       />
       {phase === "ready" ? (
@@ -488,45 +593,79 @@ export function MapCanvas({
           <p className="sr-only" role="status">
             {copy.ready}
           </p>
-          <div
-            className="cedis-map-controls"
-            role="group"
-            aria-label={copy.canvas}
-          >
-            <button
-              type="button"
-              aria-label={copy.zoomIn}
-              title={copy.zoomIn}
-              onClick={() => controls.current?.zoom(1)}
+          {!preview && (
+            <div
+              className="cedis-map-controls"
+              role="group"
+              aria-label={copy.canvas}
             >
-              +
-            </button>
-            <button
-              type="button"
-              aria-label={copy.zoomOut}
-              title={copy.zoomOut}
-              onClick={() => controls.current?.zoom(-1)}
-            >
-              −
-            </button>
-            <button
-              type="button"
-              aria-label={copy.fit}
-              title={copy.fit}
-              onClick={() => controls.current?.fit()}
-            >
-              <Icon name="fit" />
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-label={copy.zoomIn}
+                title={copy.zoomIn}
+                onClick={() => controls.current?.zoom(1)}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                aria-label={copy.zoomOut}
+                title={copy.zoomOut}
+                onClick={() => controls.current?.zoom(-1)}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                aria-label={copy.fit}
+                title={copy.fit}
+                onClick={() => controls.current?.fit()}
+              >
+                <Icon name="fit" />
+              </button>
+            </div>
+          )}
           <p className="cedis-map-source">
-            {copy.source} <span aria-hidden="true">·</span>{" "}
-            <a
-              href="/licenses/maplibre-gl.txt"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {copy.license}
-            </a>
+            {basemap === "protomaps" ? (
+              <>
+                <span>Fiktivní síť CEDIS</span>
+                {basemapAttribution.map(({ href, label }) => (
+                  <span key={href}>
+                    {" "}
+                    ·{" "}
+                    <a href={href} target="_blank" rel="noreferrer">
+                      {label}
+                    </a>
+                  </span>
+                ))}
+              </>
+            ) : (
+              <>
+                <span>Fiktivní síť CEDIS · Schematický podklad</span>
+                {!preview && (
+                  <button
+                    type="button"
+                    className="cedis-basemap-retry"
+                    onClick={retry}
+                  >
+                    Načíst podklad OSM znovu
+                  </button>
+                )}
+              </>
+            )}
+            {!preview && (
+              <span>
+                {" "}
+                ·{" "}
+                <a
+                  href="/licenses/maplibre-gl.txt"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {copy.license}
+                </a>
+              </span>
+            )}
           </p>
         </>
       ) : (
@@ -534,14 +673,7 @@ export function MapCanvas({
           {phase === "failure" ? (
             <>
               <p role="alert">{copy.unavailable}</p>
-              <button
-                className="map-action"
-                type="button"
-                onClick={() => {
-                  setPhase("loading");
-                  setAttempt((value) => value + 1);
-                }}
-              >
+              <button className="map-action" type="button" onClick={retry}>
                 {messages.operational.retry}
               </button>
             </>

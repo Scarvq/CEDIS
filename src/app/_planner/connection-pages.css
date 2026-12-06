@@ -231,12 +231,29 @@ html body .home--operational .live-options__body .live-field select {
 }
 
 .home-map-preview {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 440 / 174;
   display: block;
   width: 100%;
   max-height: 9.5rem;
   margin-block: 0.625rem;
   border-radius: 0.5rem;
   background: light-dark(#eeede6, #151c23);
+}
+.home-map-preview__schematic,
+.home-map-preview > .cedis-map-frame {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+.home-map-preview > .cedis-map-frame {
+  border: 0;
+  border-radius: inherit;
+}
+.home-map-preview > .cedis-map-frame:not([data-map-status="ready"]) {
+  visibility: hidden;
 }
 .home-map-preview [data-geography="forest"] {
   fill: light-dark(#ccdccc, #21342e);
@@ -1560,6 +1577,7 @@ html body .home--operational .search-panel .live-options > summary {
 
 /* One quiet supporting surface groups device history and the demo network. */
 .home--operational .home-overview {
+  grid-template-columns: minmax(0, 1fr);
   align-self: start;
   gap: 0;
   padding: 1.25rem;

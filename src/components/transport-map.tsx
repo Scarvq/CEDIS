@@ -173,7 +173,8 @@ export function TransportMap({
         <div>
           <p className="transport-map__notice">{copy.schematic}</p>
           <p className="transport-map__notice">
-            Geografie demonstračního regionu je fiktivní.
+            Zastávky a trasy CEDIS jsou fiktivní. Jejich poloha na mapě je pouze
+            ilustrační.
           </p>
         </div>
         {!connection && (

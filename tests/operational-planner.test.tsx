@@ -661,6 +661,7 @@ const sdk = vi.hoisted(() => ({
 
 vi.mock("maplibre-gl", () => ({
   setWorkerUrl: vi.fn(),
+  addProtocol: vi.fn(),
   Map: class {
     element: HTMLDivElement;
     canvas = document.createElement("canvas");
