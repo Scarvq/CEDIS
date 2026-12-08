@@ -1,5 +1,7 @@
 /** @vitest-environment node */
+import { createHash } from "node:crypto";
 import {
+  mkdir,
   mkdtemp,
   readdir,
   readFile,
@@ -21,6 +23,14 @@ import { PidPassengerProvider } from "../src/gtfs/pid/PidPassengerProvider";
 import { preparePidProbe, routePidProbe } from "../src/gtfs/pid/routing-probe";
 import { createTransferIndex } from "../src/gtfs/pid/transfers";
 import { PidStaticProvider } from "../src/gtfs/pid/PidStaticProvider";
+
+import {
+  activatePidPassengerPair,
+  getPidPassengerHealth,
+  openPidPassengerPair,
+  qualifyPidPair,
+  rollbackPidPassengerPair,
+} from "../src/gtfs/pid/passenger-snapshots";
 
 const fixture = new URL("./fixtures/gtfs/", import.meta.url);
 const retrieval = {
@@ -560,5 +570,146 @@ describe("PID passenger mode boundary", () => {
       active.close();
       raw.close();
     }
+  });
+});
+
+describe("qualified PID passenger snapshots", () => {
+  it("keeps the active pair through validation failures, compares updates and rolls back atomically", async () => {
+    const base = join(root, "passenger-lifecycle");
+    await mkdir(join(base, "feeds"), { recursive: true });
+    const dates = ["2026-03-23", "2026-03-24"] as const;
+    async function prepare(
+      id: string,
+      date: (typeof dates)[number],
+      name: string,
+    ) {
+      const feed = zipFiles({
+        ...tables,
+        "feed_info.txt": tables["feed_info.txt"].replace(
+          "20260323",
+          date.replaceAll("-", ""),
+        ),
+      });
+      const archive = join(base, "feeds", id + ".zip");
+      const sha256 = (b: Buffer) =>
+        createHash("sha256").update(b).digest("hex");
+      await writeFile(archive, feed);
+      await importGtfsSnapshot(
+        archive,
+        join(base, "snapshots", id),
+        pidGtfsAdapter,
+        {
+          retrievedAt: date + "T06:00:00Z",
+          archiveBytes: feed.length,
+          sha256: sha256(feed),
+        },
+      );
+      const catalogDir = join(base, "catalog-" + id);
+      await mkdir(catalogDir);
+      const publishedAt = date + "T04:15:00";
+      const bytes = Buffer.from(
+        JSON.stringify({
+          generatedAt: publishedAt,
+          dataFormatVersion: "3",
+          stopGroups: [
+            {
+              name,
+              uniqueName: name,
+              districtCode: "AB",
+              municipality: "Praha",
+              node: 10,
+              avgLat: 50.08,
+              avgLon: 14.43,
+              stops: [
+                {
+                  id: "10/1",
+                  lat: 50.083,
+                  lon: 14.436,
+                  gtfsIds: ["P1"],
+                  platform: "1",
+                  lines: [],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      await writeFile(join(catalogDir, "stops.json"), bytes);
+      await writeFile(
+        join(catalogDir, "source.json"),
+        JSON.stringify({
+          url: "https://data.pid.cz/stops/json/stops.json",
+          sha256: sha256(bytes),
+          bytes: bytes.length,
+          retrievedAt: date + "T06:00:00Z",
+          publishedAt,
+          license: "CC BY 4.0",
+          publisher: "Fixture",
+        }),
+      );
+      return catalogDir;
+    }
+    const a = "20260323T060000000Z-000000000001";
+    const b = "20260324T060000000Z-000000000002";
+    expect(await getPidPassengerHealth(base, dates[0])).toMatchObject({
+      status: "missing",
+      usable: false,
+    });
+    const first = await prepare(a, dates[0], "Nádraží");
+    const second = await prepare(b, dates[1], "Nové nádraží");
+    await qualifyPidPair(base, a, first);
+    await activatePidPassengerPair(base, a);
+    const lock = join(base, ".passenger-update.lock");
+    await writeFile(lock, "test");
+    expect(await getPidPassengerHealth(base, dates[0])).toMatchObject({
+      status: "updating",
+      usable: true,
+      current: a,
+    });
+    await expect(qualifyPidPair(base, b, second)).rejects.toMatchObject({
+      code: "EEXIST",
+    });
+    await rm(lock);
+    await expect(qualifyPidPair(base, b, first)).rejects.toThrow(
+      "same publication date",
+    );
+    expect(await getPidPassengerHealth(base, dates[0])).toMatchObject({
+      status: "ready",
+      current: a,
+    });
+    expect((await qualifyPidPair(base, b, second)).comparison).toMatchObject({
+      added: 0,
+      removed: 0,
+      renamed: 1,
+    });
+    await activatePidPassengerPair(base, b);
+    const old = await openPidPassengerPair(base, dates[0]);
+    const current = await openPidPassengerPair(base, dates[1]);
+    try {
+      expect(old.id).toBe(a);
+      expect(current.id).toBe(b);
+      expect((await old.provider.getStopGroups())[0].id).toBe(
+        (await current.provider.getStopGroups())[0].id,
+      );
+    } finally {
+      old.provider.close();
+      current.provider.close();
+    }
+    expect(await getPidPassengerHealth(base, "2026-04-06")).toMatchObject({
+      status: "stale",
+      usable: false,
+    });
+    await rollbackPidPassengerPair(base);
+    expect(await getPidPassengerHealth(base, dates[0])).toMatchObject({
+      status: "rolled-back",
+      usable: true,
+      current: a,
+      previous: b,
+    });
+    await rm(join(base, "qualified", a, "pair.json"));
+    expect(await getPidPassengerHealth(base, dates[0])).toMatchObject({
+      status: "invalid",
+      usable: false,
+    });
   });
 });

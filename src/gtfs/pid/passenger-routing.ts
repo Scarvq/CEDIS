@@ -1,0 +1,306 @@
+import { validServiceDate } from "../schema.ts";
+import { pragueInstant, serviceWindows } from "./service-time.ts";
+import type { ServiceDate, StopId } from "../../transport/model";
+import type { NetworkMode, NetworkStopTime } from "../../transport/network";
+import type { PidPassengerProvider } from "./PidPassengerProvider.ts";
+import type { PidNormalization } from "./normalize.ts";
+import {
+  preparePidProbe,
+  type PidProbeQuery,
+  type RoutingLeg,
+  type ScheduledTrip,
+} from "./routing-probe.ts";
+import type { ScheduledTransfer, TransferIndex } from "./transfers.ts";
+
+export interface PassengerQuery extends Omit<PidProbeQuery, "maxTransfers"> {
+  readonly maxTransfers: 0 | 1 | 2 | 3;
+  readonly minTransfers?: 0 | 1 | 2 | 3;
+  readonly legModes?: readonly NetworkMode[];
+}
+
+export interface PassengerJourney {
+  readonly legs: readonly RoutingLeg[];
+  readonly transfers: readonly ScheduledTransfer[];
+  readonly walkingSeconds: number;
+  readonly waitingSeconds: number;
+}
+
+type Prepared = {
+  start: number;
+  end: number;
+  timetable: readonly ScheduledTrip[];
+};
+type Board = { trip: ScheduledTrip; index: number; departure: number };
+type Label = { journey: PassengerJourney; visited: Set<string> };
+type CallAvailable = (stop: StopId, date: ServiceDate) => boolean;
+const tripKey = ({ trip }: ScheduledTrip) => trip.serviceDate + "/" + trip.id;
+const empty: PassengerJourney = {
+  legs: [],
+  transfers: [],
+  walkingSeconds: 0,
+  waitingSeconds: 0,
+};
+const lastLeg = (journey: PassengerJourney) => journey.legs.at(-1)!;
+
+function score(journey: PassengerJourney) {
+  // Penalize connections modestly so a slightly earlier arrival is not worth multiple extra changes.
+  return (
+    lastLeg(journey).arrival +
+    (journey.legs.length - 1) * 120 +
+    Math.floor(journey.walkingSeconds / 2) +
+    Math.floor(journey.waitingSeconds / 10)
+  );
+}
+
+function compare(a: PassengerJourney, b: PassengerJourney) {
+  return (
+    score(a) - score(b) ||
+    a.legs.length - b.legs.length ||
+    lastLeg(a).arrival - lastLeg(b).arrival ||
+    b.legs[0].departure - a.legs[0].departure
+  );
+}
+
+function firstDeparture(entries: readonly Board[], time: number) {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (entries[mid].departure < time) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function searchPassengerTimetable(
+  prepared: Prepared,
+  network: PidNormalization,
+  transfers: TransferIndex,
+  origin: readonly StopId[],
+  destination: readonly StopId[],
+  available: CallAvailable,
+  options: Pick<
+    PassengerQuery,
+    "maxTransfers" | "minTransfers" | "legModes" | "requireModeChange"
+  >,
+): PassengerJourney | undefined {
+  const maxLegs = options.maxTransfers + 1;
+  if (!Number.isInteger(maxLegs) || maxLegs < 1 || maxLegs > 4)
+    throw new Error("Expected up to four transit legs");
+  const places = new Map(
+    [...network.byPlace].flatMap(([place, ids]) =>
+      ids.map((id) => [id, place] as const),
+    ),
+  );
+  const destinationIds = new Set(destination);
+  const from = new Set(origin);
+  if (
+    !from.size ||
+    !destinationIds.size ||
+    [...destinationIds].some((id) => from.has(id))
+  )
+    return;
+  const departures = new Map<StopId, Board[]>();
+  const terminal = new Map<ScheduledTrip, Set<number>>();
+  function mayUse(call: NetworkStopTime, trip: ScheduledTrip) {
+    return (
+      places.has(call.stopId) && available(call.stopId, trip.trip.serviceDate)
+    );
+  }
+
+  for (const scheduled of prepared.timetable) {
+    if (scheduled.route.mode === "rail") continue;
+    const alightable = new Set<number>();
+    for (const [index, call] of scheduled.trip.stopTimes.entries()) {
+      if (!mayUse(call, scheduled)) continue;
+      if (
+        call.dropOff === "regular" &&
+        call.arrivalSeconds !== null &&
+        scheduled.anchor + call.arrivalSeconds <= prepared.end
+      ) {
+        alightable.add(index);
+      }
+      if (call.pickup !== "regular" || call.departureSeconds === null) continue;
+      const departure = scheduled.anchor + call.departureSeconds;
+      if (departure < prepared.start || departure > prepared.end) continue;
+      const rows = departures.get(call.stopId) ?? [];
+      rows.push({ trip: scheduled, index, departure });
+      departures.set(call.stopId, rows);
+    }
+    terminal.set(scheduled, alightable);
+  }
+  for (const rows of departures.values())
+    rows.sort((a, b) => a.departure - b.departure);
+
+  let best: PassengerJourney | undefined;
+  let frontier: Label[] = [];
+  for (let round = 0; round < maxLegs; round++) {
+    const next = new Map<string, Label[]>();
+    const allowedMode = options.legModes?.[round];
+
+    function board(
+      item: Board,
+      preceding: Label,
+      transfer?: ScheduledTransfer,
+    ) {
+      if (allowedMode && item.trip.route.mode !== allowedMode) return;
+      const prior = preceding.journey;
+      const initial = item.trip.trip.stopTimes[item.index];
+      const originPlace = places.get(initial.stopId)!;
+      if (prior.legs.some((leg) => tripKey(leg) === tripKey(item.trip))) return;
+      const walked = transfer?.walk?.seconds ?? 0;
+      const wait = prior.legs.length
+        ? item.departure - lastLeg(prior).arrival - walked
+        : 0;
+      const visited = new Set(preceding.visited);
+      visited.add(originPlace);
+
+      for (const alight of terminal.get(item.trip) ?? []) {
+        if (alight <= item.index) continue;
+        const call = item.trip.trip.stopTimes[alight];
+        const place = places.get(call.stopId)!;
+        const arrival = item.trip.anchor + call.arrivalSeconds!;
+        if (arrival < item.departure) continue;
+        if (best && arrival > score(best)) break;
+        if (visited.has(place)) continue;
+        const leg = {
+          ...item.trip,
+          board: item.index,
+          alight,
+          departure: item.departure,
+          arrival,
+        };
+        const journey: PassengerJourney = {
+          legs: [...prior.legs, leg],
+          transfers: transfer ? [...prior.transfers, transfer] : [],
+          walkingSeconds: prior.walkingSeconds + walked,
+          waitingSeconds: prior.waitingSeconds + wait,
+        };
+        if (destinationIds.has(call.stopId)) {
+          const changed = journey.legs.some(
+            (row) => row.route.mode !== journey.legs[0].route.mode,
+          );
+          if (
+            round >= (options.minTransfers ?? 0) &&
+            (!options.legModes ||
+              journey.legs.length === options.legModes.length) &&
+            (!options.requireModeChange || changed) &&
+            (!best || compare(journey, best) < 0)
+          )
+            best = journey;
+          continue;
+        }
+        if (round + 1 >= maxLegs) continue;
+        // Incoming trip and exact stop are part of the key because transfer rules depend on both.
+        const key = tripKey(item.trip) + "/" + call.stopId;
+        const label = { journey, visited: new Set([...visited, place]) };
+        const labels = next.get(key) ?? [];
+        // Exact duplicates cost no extra search. Keep a small number of distinct histories for loop avoidance.
+        const signature = [...label.visited].sort().join("|");
+        const duplicate = labels.findIndex(
+          (other) => [...other.visited].sort().join("|") === signature,
+        );
+        if (duplicate >= 0) {
+          if (compare(journey, labels[duplicate].journey) >= 0) continue;
+          labels.splice(duplicate, 1);
+        }
+        labels.push(label);
+        labels.sort((a, b) => compare(a.journey, b.journey));
+        next.set(key, labels.slice(0, 3));
+      }
+    }
+
+    if (round === 0) {
+      for (const id of from) {
+        for (const item of departures.get(id) ?? [])
+          board(item, { journey: empty, visited: new Set() });
+      }
+    } else {
+      for (const prior of frontier) {
+        const incoming = lastLeg(prior.journey);
+        if (best && incoming.arrival > score(best)) continue;
+        const stopId = incoming.trip.stopTimes[incoming.alight].stopId;
+        const endpoint = {
+          stopId,
+          routeId: incoming.route.id,
+          tripId: incoming.trip.id,
+        };
+        for (const stop of transfers.destinations(endpoint)) {
+          const entries = departures.get(stop);
+          if (!entries) continue;
+          const ready = incoming.arrival;
+          const cutoff = Math.min(
+            ready + 45 * 60,
+            best ? score(best) : prepared.end,
+          );
+          for (
+            let i = firstDeparture(entries, ready);
+            i < entries.length && entries[i].departure <= cutoff;
+            i++
+          ) {
+            const item = entries[i];
+            if (allowedMode && item.trip.route.mode !== allowedMode) continue;
+            const change = transfers.match(endpoint, {
+              stopId: stop,
+              routeId: item.trip.route.id,
+              tripId: item.trip.trip.id,
+            });
+            if (change && item.departure >= ready + change.minimumSeconds)
+              board(item, prior, change);
+          }
+        }
+      }
+    }
+    frontier = [...next.values()].flat();
+    if (!frontier.length) break;
+  }
+  return best;
+}
+
+export async function preparePassengerJourney(
+  provider: PidPassengerProvider,
+  query: PassengerQuery,
+) {
+  if (
+    !validServiceDate(query.civilDate) ||
+    !provider.coversServiceDate(query.civilDate)
+  ) {
+    throw new Error("PID passenger timetable does not cover this civil date");
+  }
+  const maximum = provider.getMaximumServiceSecond();
+  const start = pragueInstant(query.civilDate, query.time, query.occurrence);
+  if (
+    serviceWindows(start, start, maximum).some(
+      ({ serviceDate }) => !provider.coversServiceDate(serviceDate),
+    )
+  ) {
+    throw new Error(
+      "PID passenger timetable does not cover an overlapping service day",
+    );
+  }
+  return preparePidProbe(
+    provider,
+    { ...query, modes: query.modes ?? query.legModes, maxTransfers: 0 },
+    maximum,
+  );
+}
+
+export function findPassengerJourney(
+  provider: PidPassengerProvider,
+  prepared: Prepared,
+  transfers: TransferIndex,
+  query: PassengerQuery,
+) {
+  if (!provider.coversServiceDate(query.civilDate as ServiceDate)) {
+    throw new Error("PID passenger timetable does not cover this civil date");
+  }
+  return searchPassengerTimetable(
+    prepared,
+    provider.getPassengerNormalization(),
+    transfers,
+    provider.resolveStop(query.from),
+    provider.resolveStop(query.to),
+    (id, date) => provider.isPassengerCallAvailable(id, date),
+    query,
+  );
+}

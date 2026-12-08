@@ -1,6 +1,7 @@
 import type { RouteId, StopId, TripId } from "../../transport/model";
 import type { NetworkTransfer } from "../../transport/network";
-import type { PidNormalization } from "./normalize.ts";
+import { metres, type PidNormalization } from "./normalize.ts";
+import type { WalkingIndex, WalkingLink } from "./walking.ts";
 
 export interface TransferEndpoint {
   readonly stopId: StopId;
@@ -9,9 +10,10 @@ export interface TransferEndpoint {
 }
 
 export interface ScheduledTransfer {
-  readonly kind: "same-stop" | "same-pole" | NetworkTransfer["policy"];
+  readonly kind: "same-stop" | "same-pole" | "walk" | NetworkTransfer["policy"];
   readonly minimumSeconds: number;
   readonly rule?: NetworkTransfer;
+  readonly walk?: WalkingLink;
 }
 
 const ordinaryTransferSeconds = 120;
@@ -19,6 +21,7 @@ const ordinaryTransferSeconds = 120;
 export function createTransferIndex(
   network: PidNormalization,
   rules: readonly NetworkTransfer[],
+  walking?: WalkingIndex,
 ) {
   const outbound = new Map<StopId, NetworkTransfer[]>();
   const linked = new Map<TripId, NetworkTransfer[]>();
@@ -52,6 +55,7 @@ export function createTransferIndex(
     const result = new Set([
       from.stopId,
       ...(network.aliases.get(from.stopId) ?? []),
+      ...(walking?.get(from.stopId)?.keys() ?? []),
     ]);
     for (const source of scopes(from.stopId)) {
       for (const rule of outbound.get(source) ?? []) {
@@ -118,6 +122,7 @@ export function createTransferIndex(
       )
     )
       return;
+    const walk = walking?.get(from.stopId)?.get(to.stopId);
     if (selected.length) {
       const minimumSeconds = Math.max(
         ...selected.map(
@@ -128,8 +133,45 @@ export function createTransferIndex(
       );
       const rule =
         selected.find(({ policy }) => policy === "timed") ?? selected[0];
-      return { kind: rule.policy, minimumSeconds, rule };
+      // For a documented inter-pole rule without a measured path, distance is a
+      // lower bound only. A rule still needs a published time or a walk for scheduling.
+      if (
+        walking &&
+        !walk &&
+        from.stopId !== to.stopId &&
+        !network.aliases.get(from.stopId)?.has(to.stopId)
+      ) {
+        const a = network.evidence.get(from.stopId)?.stop;
+        const b = network.evidence.get(to.stopId)?.stop;
+        if (
+          rule.minimumSeconds === undefined ||
+          a?.latitude == null ||
+          a.longitude == null ||
+          b?.latitude == null ||
+          b.longitude == null
+        )
+          return;
+        const floor =
+          Math.ceil(
+            metres(
+              { lat: a.latitude, lon: a.longitude },
+              { lat: b.latitude, lon: b.longitude },
+            ) / 0.8,
+          ) + 60;
+        return {
+          kind: rule.policy,
+          minimumSeconds: Math.max(minimumSeconds, floor),
+          rule,
+        };
+      }
+      return {
+        kind: rule.policy,
+        minimumSeconds: Math.max(minimumSeconds, walk?.seconds ?? 0),
+        rule,
+        walk,
+      };
     }
+    if (walk) return { kind: "walk", minimumSeconds: walk.seconds, walk };
     if (from.stopId === to.stopId)
       return { kind: "same-stop", minimumSeconds: ordinaryTransferSeconds };
     if (network.aliases.get(from.stopId)?.has(to.stopId))

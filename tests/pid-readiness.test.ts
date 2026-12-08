@@ -36,6 +36,14 @@ import {
 } from "../src/gtfs/pid/service-time";
 import { createTransferIndex } from "../src/gtfs/pid/transfers";
 
+import { assignPlaceIds } from "../src/gtfs/pid/place-identity";
+import {
+  datedStopStart,
+  buildStopValidity,
+} from "../src/gtfs/pid/stop-validity";
+import { buildWalkingLinks } from "../src/gtfs/pid/walking";
+import { searchPassengerTimetable } from "../src/gtfs/pid/passenger-routing";
+
 const provenance = { kind: "real", sourceId: "source:pid" } as const;
 const source: CatalogSource = {
   url: "https://data.pid.cz/stops/json/stops.json",
@@ -500,5 +508,207 @@ describe("PID readiness routing", () => {
     expect(
       probe([incoming, leftAlready], "A1", "BUS2", [guarantee]),
     ).toBeUndefined();
+  });
+});
+
+describe("stable PID identities and dated stop versions", () => {
+  it("preserves an ID through a rename, move and changed pole inventory", () => {
+    const { catalog } = fixture();
+    const [place, ...others] = catalog.places;
+    const baseline = assignPlaceIds(catalog);
+    const previous = baseline.catalog.places[0];
+    const renamed = {
+      ...place,
+      name: "Nový Můstek",
+      uniqueName: "Nový Můstek",
+      lat: place.lat + 0.01,
+      poles: [
+        ...place.poles.slice(1).reverse(),
+        { ...place.poles[0], id: "1072/9" },
+      ],
+    };
+    const next = assignPlaceIds(
+      { ...catalog, places: [...others.reverse(), renamed] },
+      baseline.identities,
+    );
+    expect(next.catalog.places.at(-1)?.id).toBe(previous.id);
+    expect(next.changes.renamed).toEqual([
+      { id: previous.id, from: "Můstek", to: "Nový Můstek" },
+    ]);
+    expect(next.catalog.places.at(-1)?.poles[0].id).toBe(renamed.poles[0].id);
+  });
+
+  it("restores a temporarily missing place and retires ambiguous merge or split predecessors", () => {
+    const { catalog } = fixture();
+    const [place, neighbor] = catalog.places;
+    const isolated = { ...catalog, places: [place, neighbor] };
+    const first = assignPlaceIds(isolated);
+    const absent = assignPlaceIds(
+      { ...isolated, places: [neighbor] },
+      first.identities,
+    );
+    const returnDay = assignPlaceIds(isolated, absent.identities);
+    expect(returnDay.catalog.places[0].id).toBe(first.catalog.places[0].id);
+    const merged = assignPlaceIds(
+      {
+        ...catalog,
+        places: [{ ...place, poles: [...place.poles, ...neighbor.poles] }],
+      },
+      returnDay.identities,
+    );
+    expect(merged.changes.conflicts).toHaveLength(1);
+    expect(merged.identities.filter(({ retired }) => retired)).toHaveLength(2);
+    const split = assignPlaceIds(isolated, merged.identities);
+    expect(split.changes.conflicts).toHaveLength(2);
+    expect(split.catalog.places[0].id).not.toBe(first.catalog.places[0].id);
+  });
+
+  it("bounds dated stop variants by service date and fails closed for moves without current evidence", () => {
+    const { catalog, records } = fixture();
+    const [place] = catalog.places;
+    const pole = {
+      ...place.poles[0],
+      gtfsIds: ["A1", "A1P", "A1_261210", "A1_261220"],
+    };
+    const catalogWithVersions = {
+      ...catalog,
+      places: [
+        { ...place, poles: [pole, ...place.poles.slice(1)] },
+        ...catalog.places.slice(1),
+      ],
+    };
+    const dated = evidence("A1_261210");
+    const moved = evidence("A1_261220", { latitude: 50.11 });
+    const dates = buildStopValidity(
+      reconcileStops(catalogWithVersions, [...records, dated, moved], []),
+    );
+    expect(datedStopStart("A1_261210")).toBe("2026-12-10");
+    expect(() => datedStopStart("A1_261332")).toThrow("Invalid effective date");
+    expect(dates(stopId("A1"), "2026-12-09")).toBe(true);
+    expect(dates(stopId("A1"), "2026-12-10")).toBe(false);
+    expect(dates(stopId("A1P"), "2026-12-10")).toBe(true);
+    expect(dates(dated.stop.id, "2026-12-09")).toBe(false);
+    expect(dates(dated.stop.id, "2026-12-10")).toBe(true);
+    expect(dates(dated.stop.id, "2026-12-20")).toBe(false);
+    expect(dates(moved.stop.id, "2026-12-20")).toBe(false);
+  });
+});
+
+describe("directed walking evidence and multi-leg passenger ranking", () => {
+  it("follows a published directional station path and rejects same-place shortcuts or stale street evidence", () => {
+    const { normalized } = fixture();
+    const paths = [
+      {
+        id: "paid-passage",
+        from: stopId("A1"),
+        to: stopId("B1"),
+        mode: 1,
+        seconds: 180,
+        bidirectional: false,
+      },
+    ];
+    const street = [
+      {
+        from: "TR",
+        to: "BU",
+        start: [14.43, 50.08],
+        end: [14.43, 50.08],
+        distanceMetres: 80,
+        snapMetres: [1, 1],
+        source: "https://routing.openstreetmap.de/routed-foot/example",
+        checkedAt: "2026-12-06",
+        validThrough: "2026-12-08",
+      },
+    ] as const;
+    const links = buildWalkingLinks(normalized, paths, street, "2026-12-06");
+    expect(links.get(stopId("A1"))?.get(stopId("B1"))).toMatchObject({
+      seconds: 240,
+      confidence: "published",
+      accessibility: "unknown",
+    });
+    expect(links.get(stopId("B1"))?.has(stopId("A1"))).toBeFalsy();
+    expect(links.get(stopId("A1"))?.has(stopId("A2"))).toBeFalsy();
+    expect(links.get(stopId("TR"))?.get(stopId("BU"))).toMatchObject({
+      confidence: "estimated",
+      kinds: ["verified-pedestrian-route"],
+    });
+    expect(
+      buildWalkingLinks(normalized, paths, street, "2026-12-09").has(
+        stopId("TR"),
+      ),
+    ).toBe(false);
+  });
+
+  it("allows four scheduled legs, disallows rail and impossible walks, and prefers a nearly as fast direct service", () => {
+    const { normalized } = fixture();
+    const anchor = gtfsServiceStart("2026-12-06");
+    const walking = buildWalkingLinks(
+      normalized,
+      [
+        {
+          id: "passage",
+          from: stopId("A1"),
+          to: stopId("B1"),
+          mode: 1,
+          seconds: 180,
+          bidirectional: false,
+        },
+      ],
+      [],
+      "2026-12-06",
+    );
+    const index = createTransferIndex(normalized, [], walking);
+    const lines = [
+      schedule("first", "metro", [
+        ["RAIL", 0],
+        ["A1", 200],
+      ]),
+      schedule("short", "bus", [
+        ["B1", 439],
+        ["TR", 530],
+      ]),
+      schedule("second", "bus", [
+        ["B1", 440],
+        ["TR", 550],
+      ]),
+      schedule("third", "tram", [
+        ["TR", 680],
+        ["BU", 760],
+      ]),
+      schedule("last", "bus", [
+        ["BU", 880],
+        ["BUS2", 1000],
+      ]),
+      schedule("hidden-rail", "rail", [
+        ["RAIL", 0],
+        ["BUS2", 240],
+      ]),
+    ];
+    const search = (timetable: ScheduledTrip[], maxTransfers: 0 | 1 | 2 | 3) =>
+      searchPassengerTimetable(
+        { start: anchor, end: anchor + 3600, timetable },
+        normalized,
+        index,
+        [stopId("RAIL")],
+        [stopId("BUS2")],
+        () => true,
+        { maxTransfers },
+      );
+    expect(search(lines, 2)).toBeUndefined();
+    const journey = search(lines, 3);
+    expect(journey?.legs.map(({ route }) => route.lineCode)).toEqual([
+      "first",
+      "second",
+      "third",
+      "last",
+    ]);
+    expect(journey?.transfers[0].walk?.seconds).toBe(240);
+    const direct = schedule("direct", "bus", [
+      ["RAIL", 30],
+      ["BUS2", 1050],
+    ]);
+    expect(
+      search([...lines, direct], 3)?.legs.map(({ route }) => route.lineCode),
+    ).toEqual(["direct"]);
   });
 });

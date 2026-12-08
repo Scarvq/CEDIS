@@ -18,6 +18,8 @@ import {
   type PidNormalization,
 } from "./normalize.ts";
 import { PidStaticProvider } from "./PidStaticProvider.ts";
+import { buildStopValidity } from "./stop-validity.ts";
+import { validServiceDate } from "../schema.ts";
 import { pragueInstant, serviceWindows } from "./service-time.ts";
 
 export const pidPassengerModes = [
@@ -37,15 +39,20 @@ export function isPidPassengerMode(mode: NetworkMode) {
 export class PidPassengerProvider extends PidStaticProvider {
   private readonly normalization: PidNormalization;
   private readonly activeStops: ReadonlyMap<StopId, NetworkStop>;
+  private readonly stopIsValid: ReturnType<typeof buildStopValidity>;
+  private maximumServiceSecond?: number;
   private readonly groups: readonly StopGroup[];
 
   private constructor(
     directory: string,
     catalog: PidStopCatalog,
     normalized: PidNormalization,
+    maximumServiceSecond?: number,
   ) {
     super(directory, pidPassengerModes);
     this.normalization = normalized;
+    this.maximumServiceSecond = maximumServiceSecond;
+    this.stopIsValid = buildStopValidity(normalized);
     this.activeStops = new Map(
       [...normalized.byPlace].flatMap(([groupId, stopIds]) =>
         stopIds.map((id) => {
@@ -86,7 +93,11 @@ export class PidPassengerProvider extends PidStaticProvider {
     });
   }
 
-  static async open(directory: string, catalog: PidStopCatalog) {
+  static async open(
+    directory: string,
+    catalog: PidStopCatalog,
+    maximumServiceSecond?: number,
+  ) {
     const source = new PidStaticProvider(directory);
     try {
       const evidence = (await source.getStopEvidence()).map((row) => {
@@ -101,10 +112,28 @@ export class PidPassengerProvider extends PidStaticProvider {
         directory,
         catalog,
         reconcileStops(catalog, evidence, []),
+        maximumServiceSecond,
       );
     } finally {
       source.close();
     }
+  }
+
+  override getMaximumServiceSecond() {
+    return (this.maximumServiceSecond ??= super.getMaximumServiceSecond());
+  }
+
+  isPassengerCallAvailable(id: StopId, date: ServiceDate) {
+    return (
+      this.activeStops.has(id) &&
+      this.coversServiceDate(date) &&
+      this.stopIsValid(id, date)
+    );
+  }
+
+  coversServiceDate(date: ServiceDate) {
+    const { start, end } = this.manifest.advertisedRange;
+    return !!start && !!end && date >= start && date <= end;
   }
 
   getPassengerNormalization() {
@@ -142,6 +171,19 @@ export class PidPassengerProvider extends PidStaticProvider {
     return this.groups;
   }
 
+  getStopGroupsOn(date: ServiceDate) {
+    return this.groups.flatMap((group) => {
+      const stopIds = group.stopIds.filter((id) =>
+        this.isPassengerCallAvailable(id, date),
+      );
+      if (!stopIds.length) return [];
+      const modes = [
+        ...new Set(stopIds.flatMap((id) => this.activeStops.get(id)!.modes)),
+      ];
+      return [{ ...group, stopIds, modes }];
+    });
+  }
+
   private routeFlags(route: NetworkRoute): NetworkRoute {
     const metadata = this.getRouteMetadataSync(route.id);
     return {
@@ -171,7 +213,18 @@ export class PidPassengerProvider extends PidStaticProvider {
     from: LocalMinute,
     limit: number,
   ) {
-    const platforms = this.resolveStop(stopId);
+    if (
+      !validServiceDate(date) ||
+      !Number.isSafeInteger(limit) ||
+      limit < 0 ||
+      !Number.isFinite(from) ||
+      from < 0
+    ) {
+      throw new Error("Invalid PID departure query");
+    }
+    const platforms = this.resolveStop(stopId).filter((id) =>
+      this.isPassengerCallAvailable(id, date),
+    );
     const rows = await Promise.all(
       platforms.map((id) =>
         super.getDeparturesFromStop(id, date, from, limit, true),
@@ -224,9 +277,22 @@ export class PidPassengerProvider extends PidStaticProvider {
       start + 12 * 3600,
       this.getMaximumServiceSecond(),
     );
+    if (
+      !this.coversServiceDate(civilDate) ||
+      windows.some(
+        ({ serviceDate }) =>
+          serviceDate < (this.manifest.advertisedRange.start ?? civilDate),
+      )
+    ) {
+      throw new Error(
+        "PID passenger timetable has incomplete coverage for this civil departure query",
+      );
+    }
     const results = [];
     for (const window of windows) {
       for (const stopId of this.resolveStop(id)) {
+        if (!this.isPassengerCallAvailable(stopId, window.serviceDate))
+          continue;
         const departures = this.departuresFromSeconds(
           stopId,
           window.serviceDate,
