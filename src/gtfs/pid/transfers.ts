@@ -1,0 +1,142 @@
+import type { RouteId, StopId, TripId } from "../../transport/model";
+import type { NetworkTransfer } from "../../transport/network";
+import type { PidNormalization } from "./normalize.ts";
+
+export interface TransferEndpoint {
+  readonly stopId: StopId;
+  readonly routeId: RouteId;
+  readonly tripId: TripId;
+}
+
+export interface ScheduledTransfer {
+  readonly kind: "same-stop" | "same-pole" | NetworkTransfer["policy"];
+  readonly minimumSeconds: number;
+  readonly rule?: NetworkTransfer;
+}
+
+const ordinaryTransferSeconds = 120;
+
+export function createTransferIndex(
+  network: PidNormalization,
+  rules: readonly NetworkTransfer[],
+) {
+  const outbound = new Map<StopId, NetworkTransfer[]>();
+  const linked = new Map<TripId, NetworkTransfer[]>();
+  const children = new Map<StopId, StopId[]>();
+  for (const [stop, evidence] of network.evidence) {
+    if (!evidence.passenger || !evidence.stop.parentId) continue;
+    const parent = evidence.stop.parentId;
+    const members = children.get(parent) ?? [];
+    members.push(stop);
+    children.set(parent, members);
+  }
+
+  for (const rule of rules) {
+    if (rule.fromStopId) {
+      const row = outbound.get(rule.fromStopId) ?? [];
+      row.push(rule);
+      outbound.set(rule.fromStopId, row);
+    } else if (rule.fromTripId) {
+      const row = linked.get(rule.fromTripId) ?? [];
+      row.push(rule);
+      linked.set(rule.fromTripId, row);
+    }
+  }
+
+  function scopes(id: StopId) {
+    const parent = network.evidence.get(id)?.stop.parentId;
+    return parent ? [id, parent] : [id];
+  }
+
+  function destinations(from: TransferEndpoint) {
+    const result = new Set([
+      from.stopId,
+      ...(network.aliases.get(from.stopId) ?? []),
+    ]);
+    for (const source of scopes(from.stopId)) {
+      for (const rule of outbound.get(source) ?? []) {
+        if (
+          !rule.toStopId ||
+          (rule.fromTripId && rule.fromTripId !== from.tripId) ||
+          (rule.fromRouteId && rule.fromRouteId !== from.routeId) ||
+          rule.policy === "prohibited" ||
+          rule.policy === "stay-onboard" ||
+          rule.policy === "reboard"
+        )
+          continue;
+        result.add(rule.toStopId);
+        for (const child of children.get(rule.toStopId) ?? [])
+          result.add(child);
+      }
+    }
+    return result;
+  }
+
+  function match(
+    from: TransferEndpoint,
+    to: TransferEndpoint,
+  ): ScheduledTransfer | undefined {
+    const fromScopes = scopes(from.stopId);
+    const toScopes = scopes(to.stopId);
+    let best = -1;
+    let selected: NetworkTransfer[] = [];
+    for (const rule of [
+      ...fromScopes.flatMap((id) => outbound.get(id) ?? []),
+      ...(linked.get(from.tripId) ?? []),
+    ]) {
+      if (
+        (rule.toStopId && !toScopes.includes(rule.toStopId)) ||
+        (rule.fromRouteId && rule.fromRouteId !== from.routeId) ||
+        (rule.toRouteId && rule.toRouteId !== to.routeId) ||
+        (rule.fromTripId && rule.fromTripId !== from.tripId) ||
+        (rule.toTripId && rule.toTripId !== to.tripId)
+      )
+        continue;
+      const tripRank = Number(!!rule.fromTripId) + Number(!!rule.toTripId);
+      const routeRank =
+        Number(!!rule.fromRouteId && !rule.fromTripId) +
+        Number(!!rule.toRouteId && !rule.toTripId);
+      const poleRank =
+        Number(rule.fromStopId === from.stopId) +
+        Number(rule.toStopId === to.stopId);
+      const specificity = 9 * tripRank + 3 * routeRank + poleRank;
+      if (specificity < best) continue;
+      if (specificity > best) {
+        best = specificity;
+        selected = [];
+      }
+      selected.push(rule);
+    }
+
+    // Treat equally specific contradictory rules conservatively.
+    if (
+      selected.some(
+        ({ policy }) =>
+          policy === "prohibited" ||
+          policy === "stay-onboard" ||
+          policy === "reboard",
+      )
+    )
+      return;
+    if (selected.length) {
+      const minimumSeconds = Math.max(
+        ...selected.map(
+          (rule) =>
+            rule.minimumSeconds ??
+            (rule.policy === "timed" ? 0 : ordinaryTransferSeconds),
+        ),
+      );
+      const rule =
+        selected.find(({ policy }) => policy === "timed") ?? selected[0];
+      return { kind: rule.policy, minimumSeconds, rule };
+    }
+    if (from.stopId === to.stopId)
+      return { kind: "same-stop", minimumSeconds: ordinaryTransferSeconds };
+    if (network.aliases.get(from.stopId)?.has(to.stopId))
+      return { kind: "same-pole", minimumSeconds: ordinaryTransferSeconds };
+  }
+
+  return { destinations, match };
+}
+
+export type TransferIndex = ReturnType<typeof createTransferIndex>;

@@ -67,6 +67,8 @@ export interface NetworkRoute extends RealRecord<RouteId> {
   readonly lineCode: string;
   readonly name?: string;
   readonly mode: NetworkMode;
+  readonly busService?: "city" | "regional";
+  readonly replacementTransport?: boolean;
 }
 
 export interface NetworkTrip

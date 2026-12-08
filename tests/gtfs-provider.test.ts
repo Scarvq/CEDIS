@@ -16,6 +16,10 @@ import { activateSnapshot } from "../src/gtfs/snapshots";
 import { StaticNetworkProvider } from "../src/gtfs/static-provider";
 import { ProviderRegistry } from "../src/providers/registry";
 import { pidGtfsAdapter } from "../src/gtfs/pid/gtfs-adapter";
+import { parsePidStopCatalog } from "../src/gtfs/pid/catalog";
+import { PidPassengerProvider } from "../src/gtfs/pid/PidPassengerProvider";
+import { preparePidProbe, routePidProbe } from "../src/gtfs/pid/routing-probe";
+import { createTransferIndex } from "../src/gtfs/pid/transfers";
 import { PidStaticProvider } from "../src/gtfs/pid/PidStaticProvider";
 
 const fixture = new URL("./fixtures/gtfs/", import.meta.url);
@@ -187,6 +191,25 @@ describe("GTFS snapshot and provider", () => {
     await expect(pid.getTrips("2026-02-29")).rejects.toThrow(
       "valid service date",
     );
+  });
+
+  it("applies calendar exceptions to previous-service-day time windows", async () => {
+    const march29 = await pid.getTripsInServiceWindow(
+      "2026-03-29",
+      90_000,
+      91_800,
+      ["metro"],
+    );
+    expect(march29).toHaveLength(1);
+    expect(march29[0].stopTimes[0].departureSeconds).toBe(90820);
+    expect(
+      await pid.getTripsInServiceWindow("2026-03-30", 90_000, 91_800, [
+        "metro",
+      ]),
+    ).toEqual([]);
+    expect(
+      await pid.getTripsInServiceWindow("2026-03-29", 90_000, 91_800, ["rail"]),
+    ).toEqual([]);
   });
 
   it("sorts shape points and maps precise walking and timed transfer rules", async () => {
@@ -379,5 +402,163 @@ describe("PID adapter", () => {
     expect(registry.getProvider().getSourceInfo().kind).toBe("fictional");
     expect(() => registry.getProvider("pid")).toThrow();
     expect(pid.isFictional()).toBe(false);
+  });
+});
+
+describe("PID passenger mode boundary", () => {
+  it("isolates rail from the active provider while preserving it in the source snapshot", async () => {
+    const files = {
+      ...tables,
+      "trips.txt": tables["trips.txt"].replace("run3,,", "run3,SR,"),
+      "shapes.txt":
+        tables["shapes.txt"] + "SR,50.076,14.445,1,0\nSR,50.084,14.436,2,1\n",
+    };
+    const name = "passenger-test";
+    await ingest(name, files);
+    const directory = join(root, "snapshots", name);
+    const raw = new PidStaticProvider(directory);
+    const source = {
+      url: "https://data.pid.cz/stops/json/stops.json",
+      retrievedAt: "2026-03-29T04:30:00Z",
+      publishedAt: "2026-03-29T04:11:48",
+      sha256: "",
+      bytes: 0,
+      license: "CC BY 4.0",
+      publisher: "Fixture",
+    };
+    const data = (
+      [
+        ["Hlavní nádraží", 10, ["P1", "P2"], false],
+        ["Náměstí, jih", 12, ["N1", "N1-V", "N2"], false],
+        ["Nádraží", 14, ["RAIL"], true],
+      ] as const
+    ).map(([name, node, ids, isTrain]) => ({
+      name,
+      uniqueName: name,
+      municipality: "Praha",
+      districtCode: "AB",
+      node,
+      avgLat: 50.08,
+      avgLon: 14.43,
+      isTrain,
+      stops: ids.map((id, i) => ({
+        id: node + "/" + (i + 1),
+        platform: "P" + (i + 1),
+        gtfsIds: [id],
+        lat: 50.08,
+        lon: 14.43,
+        lines: [],
+      })),
+    }));
+    const catalog = parsePidStopCatalog(
+      {
+        dataFormatVersion: "3",
+        generatedAt: source.publishedAt,
+        stopGroups: data,
+      },
+      source,
+    );
+    const active = await PidPassengerProvider.open(directory, catalog);
+    try {
+      expect(await raw.getRouteById("route:pid:T")).toMatchObject({
+        mode: "rail",
+      });
+      expect(
+        await raw.getTripsByRouteId("route:pid:T", "2026-03-29"),
+      ).toHaveLength(1);
+      expect(await raw.getRouteGeometry("route:pid:T")).toHaveLength(1);
+      expect(
+        await raw.getDeparturesFromStop("stop:pid:RAIL", "2026-03-29", 0, 10),
+      ).toHaveLength(1);
+
+      expect(await active.getRouteById("route:pid:T")).toBeUndefined();
+      expect(await active.getRouteById("route:pid:B")).toMatchObject({
+        mode: "bus",
+        busService: "regional",
+        replacementTransport: true,
+      });
+      expect(
+        await active.getTripsByRouteId("route:pid:T", "2026-03-29"),
+      ).toEqual([]);
+      expect(
+        (await active.getTrips("2026-03-29"))
+          .map(({ routeId }) => routeId)
+          .sort(),
+      ).toEqual(["route:pid:B", "route:pid:M"]);
+      expect(
+        await active.getTripsInServiceWindow("2026-03-29", 0, 95000, ["rail"]),
+      ).toEqual([]);
+      expect(await active.getRouteGeometry("route:pid:T")).toEqual([]);
+      expect(await active.getTripGeometry("trip:pid:run3")).toBeUndefined();
+      expect(await active.getShape("shape:pid:SR")).toBeUndefined();
+      expect(await active.getRouteGeometry("route:pid:M")).toHaveLength(1);
+
+      expect(await active.getStopById("stop:pid:RAIL")).toBeUndefined();
+      expect(
+        (await active.getStops()).every(({ modes }) => !modes.includes("rail")),
+      ).toBe(true);
+      expect((await active.getStopGroups()).map(({ name }) => name)).toEqual([
+        "Hlavní nádraží",
+        "Náměstí, jih",
+      ]);
+      expect(
+        await active.getDeparturesFromStop(
+          "stop:pid:RAIL",
+          "2026-03-29",
+          0,
+          10,
+        ),
+      ).toEqual([]);
+      expect(await active.getStopById("stop:pid:P2")).toMatchObject({
+        modes: ["bus"],
+        platform: "P2",
+      });
+      expect(active.resolveStop("stop:pid:CITY")).toEqual([
+        "stop:pid:P1",
+        "stop:pid:P2",
+      ]);
+      expect(
+        await active.getCivilDepartures(
+          catalog.places[0].id,
+          "2026-03-30",
+          "01:13:40",
+          3,
+        ),
+      ).toMatchObject([
+        {
+          stopId: "stop:pid:P1",
+          serviceDate: "2026-03-29",
+          departureSeconds: 90820,
+        },
+      ]);
+
+      const query = {
+        from: catalog.places[2].id,
+        to: catalog.places[0].id,
+        civilDate: "2026-03-29",
+        time: "07:00",
+        horizonMinutes: 150,
+        maxTransfers: 0,
+      } as const;
+      const prepared = await preparePidProbe(
+        active,
+        query,
+        active.getMaximumServiceSecond(),
+      );
+      expect(
+        prepared.timetable.every(({ route }) => route.mode !== "rail"),
+      ).toBe(true);
+      expect(
+        routePidProbe(
+          prepared,
+          active.getPassengerNormalization(),
+          createTransferIndex(active.getPassengerNormalization(), []),
+          query,
+        ),
+      ).toBeUndefined();
+    } finally {
+      active.close();
+      raw.close();
+    }
   });
 });

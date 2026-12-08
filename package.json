@@ -17,7 +17,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "gtfs:pid": "node scripts/import-pid.ts"
+    "gtfs:pid": "node scripts/import-pid.ts",
+    "pid:validate": "node scripts/validate-pid.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",

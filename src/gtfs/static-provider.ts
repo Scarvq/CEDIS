@@ -149,7 +149,15 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
   readonly manifest: GtfsManifest;
   protected readonly db: DatabaseSync;
 
-  constructor(directory: string, expectedProvider?: string) {
+  private readonly allowedModes?: readonly NetworkMode[];
+
+  constructor(
+    directory: string,
+    expectedProvider?: string,
+    allowedModes?: readonly NetworkMode[],
+  ) {
+    this.allowedModes = allowedModes;
+
     this.manifest = JSON.parse(
       readFileSync(join(directory, "manifest.json"), "utf8"),
     ) as GtfsManifest;
@@ -249,7 +257,7 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     return this.db.prepare(sql).all(...args) as unknown as Row[];
   }
 
-  private stop(row: StopRow): NetworkStop {
+  protected stop(row: StopRow): NetworkStop {
     return {
       ...this.record("stop", row.id),
       name: row.name,
@@ -266,6 +274,12 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
       fareZone: row.fare_zone ?? undefined,
       modes: (row.modes?.split(",") ?? []) as NetworkMode[],
     };
+  }
+
+  protected allStopsWithExtensions() {
+    return this.rows<StopRow & { extensions: string | null }>(
+      stopProjection + " ORDER BY p.id",
+    );
   }
 
   async getStops(): Promise<readonly NetworkStop[]> {
@@ -343,16 +357,39 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     };
   }
 
-  async getRoutes() {
-    return this.rows<RouteRow>("SELECT * FROM routes ORDER BY id").map((row) =>
-      this.route(row),
+  // Aliases are chosen by these fixed queries; mode literals are SQL-escaped.
+  private routeFilter(alias: string) {
+    if (!this.allowedModes) return "1";
+    const modes = this.allowedModes.map(
+      (mode) => "'" + mode.replaceAll("'", "''") + "'",
     );
+    return alias + ".mode IN (" + modes.join(",") + ")";
+  }
+
+  protected includeTrip(id: string) {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM trips t JOIN routes r ON r.id=t.route WHERE t.id=? AND " +
+          this.routeFilter("r"),
+      )
+      .get(id);
+  }
+
+  async getRoutes() {
+    return this.rows<RouteRow>(
+      "SELECT r.* FROM routes r WHERE " +
+        this.routeFilter("r") +
+        " ORDER BY r.id",
+    ).map((row) => this.route(row));
   }
 
   async getRouteById(routeId: RouteId) {
     const id = this.external("route", routeId);
     if (id === undefined) return;
-    const [row] = this.rows<RouteRow>("SELECT * FROM routes WHERE id = ?", id);
+    const [row] = this.rows<RouteRow>(
+      "SELECT r.* FROM routes r WHERE r.id = ? AND " + this.routeFilter("r"),
+      id,
+    );
     return row && this.route(row);
   }
 
@@ -405,20 +442,40 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     };
   }
 
-  private tripsOn(serviceDate: string, route?: string) {
+  private tripsOn(
+    serviceDate: string,
+    route?: string,
+    window?: { start: number; end: number; modes?: readonly NetworkMode[] },
+  ) {
     if (!validServiceDate(serviceDate))
       throw new Error("Expected a valid service date in YYYY-MM-DD format");
     const trips: (NetworkTrip & { stopTimes: NetworkStopTime[] })[] = [];
+    const tripSource = window
+      ? `WITH eligible AS MATERIALIZED (
+          SELECT t.* FROM trips t JOIN services s ON s.id=t.service JOIN routes r ON r.id=t.route
+          WHERE ${activeOnDate} AND ${this.routeFilter("r")}
+            ${window.modes?.length ? "AND r.mode IN (SELECT value FROM json_each($modes))" : ""}
+            AND EXISTS (SELECT 1 FROM calls b WHERE b.trip=t.id AND b.pickup=0 AND b.departure BETWEEN $start AND $end)
+        )`
+      : "";
     const tripCalls = this.db.prepare(`
+      ${tripSource}
       SELECT t.*, c.trip, c.sequence, c.stop, c.arrival, c.departure, c.pickup, c.dropoff, c.distance
-      FROM trips t JOIN services s ON s.id = t.service JOIN calls c ON c.trip = t.id
-      WHERE ${activeOnDate} ${route === undefined ? "" : "AND t.route = $route"} ORDER BY t.id, c.sequence
+      FROM ${window ? "eligible t" : "trips t JOIN services s ON s.id = t.service JOIN routes r ON r.id = t.route"}
+      JOIN calls c ON c.trip = t.id
+      ${window ? "" : "WHERE " + activeOnDate + " AND " + this.routeFilter("r") + (route === undefined ? "" : " AND t.route = $route")}
+      ORDER BY t.id, c.sequence
     `);
     const parameters = serviceDayParameters(serviceDate);
     let current: (typeof trips)[number] | undefined;
-    for (const raw of tripCalls.iterate(
-      route === undefined ? parameters : { ...parameters, $route: route },
-    )) {
+    for (const raw of tripCalls.iterate({
+      ...parameters,
+      ...(route === undefined ? {} : { $route: route }),
+      ...(window ? { $start: window.start, $end: window.end } : {}),
+      ...(window?.modes?.length
+        ? { $modes: JSON.stringify(window.modes) }
+        : {}),
+    })) {
       const row = raw as unknown as TripRow & CallRow;
       if (!current || current.externalId !== row.id) {
         current = {
@@ -450,6 +507,23 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     return this.tripsOn(serviceDate);
   }
 
+  async getTripsInServiceWindow(
+    serviceDate: string,
+    start: number,
+    end: number,
+    modes?: readonly NetworkMode[],
+  ) {
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      start > end
+    ) {
+      throw new Error("Invalid service-day time window");
+    }
+    return this.tripsOn(serviceDate, undefined, { start, end, modes });
+  }
+
   async getTripsByRouteId(routeId: RouteId, serviceDate: string) {
     const route = this.external("route", routeId);
     return route === undefined ? [] : this.tripsOn(serviceDate, route);
@@ -460,12 +534,29 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     serviceDate: string,
     fromMinutes: number,
     limit: number,
+    regularOnly = false,
   ): Promise<NetworkDeparture[]> {
+    return this.departuresFromSeconds(
+      stopId,
+      serviceDate,
+      fromMinutes * 60,
+      limit,
+      regularOnly,
+    );
+  }
+
+  protected departuresFromSeconds(
+    stopId: StopId,
+    serviceDate: string,
+    fromSeconds: number,
+    limit: number,
+    regularOnly: boolean,
+  ): NetworkDeparture[] {
     if (!validServiceDate(serviceDate))
       throw new Error("Expected a valid service date in YYYY-MM-DD format");
     if (
-      !Number.isFinite(fromMinutes) ||
-      fromMinutes < 0 ||
+      !Number.isFinite(fromSeconds) ||
+      fromSeconds < 0 ||
       !Number.isSafeInteger(limit) ||
       limit < 0
     ) {
@@ -474,15 +565,15 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     const stop = this.external("stop", stopId);
     if (stop === undefined) return [];
     const statement = this.db.prepare(`
-      SELECT c.*, t.route FROM calls c JOIN trips t ON t.id = c.trip JOIN services s ON s.id = t.service
-      WHERE c.stop = $stop AND c.departure >= $seconds AND c.pickup != 1 AND ${activeOnDate}
+      SELECT c.*, t.route FROM calls c JOIN trips t ON t.id = c.trip JOIN services s ON s.id = t.service JOIN routes r ON r.id=t.route
+      WHERE c.stop = $stop AND c.departure >= $seconds AND ${regularOnly ? "c.pickup = 0" : "c.pickup != 1"} AND ${activeOnDate} AND ${this.routeFilter("r")}
       ORDER BY c.departure, c.trip, c.sequence LIMIT $limit
     `);
     return (
       statement.all({
         ...serviceDayParameters(serviceDate),
         $stop: stop,
-        $seconds: fromMinutes * 60,
+        $seconds: fromSeconds,
         $limit: limit,
       }) as unknown as (CallRow & { route: string; departure: number })[]
     ).map((row) => ({
@@ -515,14 +606,27 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
 
   async getShape(shapeId: ShapeId) {
     const id = this.external("shape", shapeId);
-    return id === undefined ? undefined : this.geometry(id);
+    if (id === undefined) return;
+    if (
+      this.allowedModes &&
+      !this.db
+        .prepare(
+          "SELECT 1 FROM trips t JOIN routes r ON r.id=t.route WHERE t.shape=? AND " +
+            this.routeFilter("r") +
+            " LIMIT 1",
+        )
+        .get(id)
+    )
+      return;
+    return this.geometry(id);
   }
 
   async getTripGeometry(tripId: TripId) {
     const id = this.external("trip", tripId);
     if (id === undefined) return;
     const [row] = this.rows<{ shape: string | null }>(
-      "SELECT shape FROM trips WHERE id = ?",
+      "SELECT t.shape FROM trips t JOIN routes r ON r.id=t.route WHERE t.id = ? AND " +
+        this.routeFilter("r"),
       id,
     );
     return row?.shape ? this.geometry(row.shape) : undefined;
@@ -532,7 +636,9 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     const id = this.external("route", routeId);
     if (id === undefined) return [];
     return this.rows<{ shape: string }>(
-      "SELECT DISTINCT shape FROM trips WHERE route = ? AND shape IS NOT NULL ORDER BY shape",
+      "SELECT DISTINCT t.shape FROM trips t JOIN routes r ON r.id=t.route WHERE t.route = ? AND t.shape IS NOT NULL AND " +
+        this.routeFilter("r") +
+        " ORDER BY t.shape",
       id,
     ).flatMap(({ shape }) => this.geometry(shape) ?? []);
   }
