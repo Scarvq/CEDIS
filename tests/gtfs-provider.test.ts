@@ -32,6 +32,8 @@ import {
   rollbackPidPassengerPair,
 } from "../src/gtfs/pid/passenger-snapshots";
 
+import { getPidBetaCapability } from "../src/gtfs/pid/preview-capability";
+
 const fixture = new URL("./fixtures/gtfs/", import.meta.url);
 const retrieval = {
   retrievedAt: "2026-03-29T00:00:00Z",
@@ -657,6 +659,13 @@ describe("qualified PID passenger snapshots", () => {
     });
     const first = await prepare(a, dates[0], "Nádraží");
     const second = await prepare(b, dates[1], "Nové nádraží");
+    expect(await getPidBetaCapability(base, dates[0])).toMatchObject({
+      providerId: "pid",
+      designation: "Beta",
+      status: "unavailable",
+      canSearch: false,
+      normalSearchEnabled: false,
+    });
     await qualifyPidPair(base, a, first);
     await activatePidPassengerPair(base, a);
     const lock = join(base, ".passenger-update.lock");
@@ -683,6 +692,26 @@ describe("qualified PID passenger snapshots", () => {
       renamed: 1,
     });
     await activatePidPassengerPair(base, b);
+    const capability = await getPidBetaCapability(base, dates[1], {
+      likelyTransferGroups: 1,
+      groupsWithWalking: 0,
+      traversablePoles: 0,
+    });
+    expect(capability).toMatchObject({
+      status: "degraded",
+      canSearch: true,
+      normalSearchEnabled: false,
+      wheelchairFilterAvailable: false,
+      timetable: {
+        serviceDates: { start: dates[1] },
+        catalogPublishedAtPrague: dates[1] + "T04:15:00",
+      },
+    });
+    expect(capability.modes).not.toContain("rail");
+    expect(await getPidBetaCapability(base, "2026-04-06")).toMatchObject({
+      status: "stale",
+      canSearch: false,
+    });
     const old = await openPidPassengerPair(base, dates[0]);
     const current = await openPidPassengerPair(base, dates[1]);
     try {

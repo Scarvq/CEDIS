@@ -41,8 +41,18 @@ import {
   datedStopStart,
   buildStopValidity,
 } from "../src/gtfs/pid/stop-validity";
-import { buildWalkingLinks } from "../src/gtfs/pid/walking";
+import {
+  aggregateWalkingAccessibility,
+  buildWalkingLinks,
+} from "../src/gtfs/pid/walking";
 import { searchPassengerTimetable } from "../src/gtfs/pid/passenger-routing";
+
+import {
+  createPidPreviewRouter,
+  createPidVersionTimeline,
+  type PreviewVersion,
+} from "../src/gtfs/pid/preview-routing";
+import { auditPidWalkingCoverage } from "../src/gtfs/pid/walking-coverage";
 
 const provenance = { kind: "real", sourceId: "source:pid" } as const;
 const source: CatalogSource = {
@@ -710,5 +720,443 @@ describe("directed walking evidence and multi-leg passenger ranking", () => {
     expect(
       search([...lines, direct], 3)?.legs.map(({ route }) => route.lineCode),
     ).toEqual(["direct"]);
+  });
+});
+
+describe("pinned PID service and civil catalog versions", () => {
+  const boundary = "2026-12-07";
+  const older = "2026-12-06";
+  const placeId = (id: string) =>
+    ("stop-group:pid:test:" + id) as StopGroup["id"];
+  function version(
+    day: ServiceDate,
+    records: { id: string; name: string; lat?: number }[],
+    trips: ScheduledTrip[],
+  ): PreviewVersion {
+    const rows = records.map(({ id, name, lat }) => ({
+      ...published(name, Number(id), [[id]], { latitude: lat }),
+      stops: [
+        {
+          id: id + "/1",
+          platform: "M1",
+          lat: lat ?? 50.08,
+          lon: 14.43,
+          gtfsIds: [id],
+          lines: [{ name: "1", type: "tram" }],
+        },
+      ],
+    }));
+    const archive = parsePidStopCatalog(
+      {
+        dataFormatVersion: "3",
+        generatedAt: source.publishedAt,
+        stopGroups: rows,
+      },
+      source,
+    );
+    const catalog = {
+      ...archive,
+      places: archive.places.map((place) => ({
+        ...place,
+        id: placeId(String(place.node)),
+      })),
+    };
+    const network = reconcileStops(
+      catalog,
+      records.map(({ id, name, lat }) =>
+        evidence(id, { name, latitude: lat ?? 50.08, modes: ["tram"] }),
+      ),
+      [],
+    );
+    return {
+      id: day,
+      coverage: { start: day, end: day },
+      pathways: [],
+      provider: {
+        getPassengerNormalization: () => network,
+        getRoutes: async () => trips.map(({ route }) => route),
+        getTransferRules: async () => [],
+        isPassengerCallAvailable: (id, when) =>
+          when === day && network.matches.has(id),
+        getMaximumServiceSecond: () => 88_000,
+        getTripsInServiceWindow: async (serviceDate, start, end) =>
+          trips
+            .filter(
+              ({ trip }) =>
+                trip.serviceDate === serviceDate &&
+                trip.stopTimes.some(
+                  ({ departureSeconds }) =>
+                    departureSeconds !== null &&
+                    departureSeconds >= start &&
+                    departureSeconds <= end,
+                ),
+            )
+            .map(({ trip }) => ({ ...trip, stopTimes: [...trip.stopTimes] })),
+        resolveStop: (id) => resolvePassengerStops(network, id),
+      },
+    };
+  }
+  const a = { id: "101", name: "Start" };
+  const b = { id: "102", name: "Původní název" };
+  const c = { id: "103", name: "Konec" };
+  const late = schedule(
+    "overnight",
+    "tram",
+    [
+      ["101", 86160],
+      ["102", 86580],
+      ["103", 87000],
+    ],
+    older,
+  );
+  const local = schedule(
+    "evening",
+    "tram",
+    [
+      ["101", 81900],
+      ["103", 82800],
+    ],
+    older,
+  );
+  const morning = schedule(
+    "morning",
+    "tram",
+    [
+      ["102", 32800],
+      ["103", 33400],
+    ],
+    boundary,
+  );
+  const next = { ...b, name: "Nový název" };
+
+  it("uses the older and newer timetable before and after the civil publication boundary", async () => {
+    const versions = [
+      version(older, [a, b, c], [late, local]),
+      version(boundary, [a, next, c], [morning]),
+    ];
+    const timeline = createPidVersionTimeline(versions);
+    expect(timeline.at(pragueInstant(older, "23:59"))?.id).toBe(older);
+    expect(timeline.at(pragueInstant(boundary, "00:01"))?.id).toBe(boundary);
+    const router = await createPidPreviewRouter(versions);
+    const before = await router.search({
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "22:40",
+      horizonMinutes: 40,
+      maxTransfers: 0,
+    });
+    expect(before?.legs[0]).toMatchObject({
+      timetableSnapshotId: older,
+      boarding: { snapshotId: older },
+      alighting: { snapshotId: older },
+    });
+    const after = await router.search({
+      from: placeId("102"),
+      to: placeId("103"),
+      civilDate: boundary,
+      time: "09:00",
+      horizonMinutes: 40,
+      maxTransfers: 0,
+    });
+    expect(after?.legs[0]).toMatchObject({
+      timetableSnapshotId: boundary,
+      boarding: { name: "Nový název", snapshotId: boundary },
+    });
+  });
+
+  it("preserves old timetable times while resolving a stable rename and a cross-version transfer", async () => {
+    const onward = schedule(
+      "following",
+      "tram",
+      [
+        ["102", 480],
+        ["103", 600],
+      ],
+      boundary,
+    );
+    const versions = [
+      version(older, [a, b, c], [late]),
+      version(boundary, [a, next, c], [onward]),
+    ];
+    const router = await createPidPreviewRouter(versions);
+    const through = await router.search({
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "23:50",
+      horizonMinutes: 40,
+      maxTransfers: 0,
+    });
+    expect(through?.legs[0]).toMatchObject({
+      timetableSnapshotId: older,
+      boarding: { snapshotId: older },
+      alighting: { snapshotId: boundary },
+    });
+    expect(through?.legs[0].calls[1].location).toMatchObject({
+      name: "Nový název",
+      snapshotId: boundary,
+      pole: "102/1",
+    });
+    const throughStart = await router.search({
+      from: placeId("102"),
+      to: placeId("103"),
+      civilDate: boundary,
+      time: "00:01",
+      horizonMinutes: 20,
+      maxTransfers: 0,
+    });
+    expect(throughStart?.legs[0].boarding.name).toBe("Nový název");
+    const cross = await createPidPreviewRouter([
+      version(
+        older,
+        [a, b, c],
+        [
+          schedule(
+            "incoming",
+            "tram",
+            [
+              ["101", 86160],
+              ["102", 86340],
+            ],
+            older,
+          ),
+        ],
+      ),
+      version(boundary, [a, next, c], [onward]),
+    ]);
+    const result = await cross.search({
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "23:50",
+      horizonMinutes: 40,
+      maxTransfers: 1,
+    });
+    expect(
+      result?.legs.map(({ timetableSnapshotId }) => timetableSnapshotId),
+    ).toEqual([older, boundary]);
+    expect(result?.transfers[0]).toMatchObject({
+      kind: "same-stop",
+      minimumSeconds: 120,
+    });
+  });
+
+  it("rejects a transfer that sends the passenger back through their origin", async () => {
+    const nextStop = { id: "104", name: "Konečná" };
+    const router = await createPidPreviewRouter([
+      version(
+        boundary,
+        [a, b, c, nextStop],
+        [
+          schedule(
+            "outbound",
+            "bus",
+            [
+              ["101", 32760],
+              ["102", 33000],
+            ],
+            boundary,
+          ),
+          schedule(
+            "return",
+            "tram",
+            [
+              ["102", 33200],
+              ["101", 33400],
+              ["104", 33600],
+            ],
+            boundary,
+          ),
+        ],
+      ),
+    ]);
+    expect(
+      await router.search({
+        from: placeId("101"),
+        to: placeId("104"),
+        civilDate: boundary,
+        time: "09:00",
+        horizonMinutes: 45,
+        maxTransfers: 1,
+        legModes: ["bus", "tram"],
+      }),
+    ).toBeUndefined();
+  });
+
+  it("labels driver coordination and keeps phone-booked and prohibited endpoints out", async () => {
+    const trip = (
+      id: string,
+      pickup: CallPermission,
+      dropOff: CallPermission,
+    ) =>
+      schedule(
+        id,
+        "bus",
+        [
+          ["101", 32760, pickup],
+          ["103", 33000, "regular", dropOff],
+        ],
+        boundary,
+      );
+    const query = {
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: boundary,
+      time: "09:00",
+      horizonMinutes: 30,
+      maxTransfers: 0,
+    } as const;
+    for (const [pickup, dropOff] of [
+      ["phone", "regular"],
+      ["regular", "none"],
+    ] as const) {
+      const router = await createPidPreviewRouter([
+        version(boundary, [a, b, c], [trip("blocked", pickup, dropOff)]),
+      ]);
+      expect(await router.search(query)).toBeUndefined();
+    }
+    const router = await createPidPreviewRouter([
+      version(
+        boundary,
+        [a, b, c],
+        [trip("request", "coordinate", "coordinate")],
+      ),
+    ]);
+    expect(await router.search(query)).toMatchObject({
+      legs: [{ requestStop: { boarding: true, alighting: true } }],
+    });
+  });
+
+  it("retains a single catalogue across ordinary midnight when its coverage includes both dates", async () => {
+    const old = version(older, [a, b, c], [late]);
+    const extended: PreviewVersion = {
+      ...old,
+      coverage: { start: older, end: boundary },
+      provider: {
+        ...old.provider,
+        isPassengerCallAvailable: (id) =>
+          old.provider.isPassengerCallAvailable(id, older),
+      },
+    };
+    const result = await (
+      await createPidPreviewRouter([extended])
+    ).search({
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "23:50",
+      horizonMinutes: 40,
+      maxTransfers: 0,
+    });
+    expect(result?.legs[0]).toMatchObject({
+      boarding: { snapshotId: older },
+      alighting: { snapshotId: older },
+    });
+  });
+
+  it("withholds relocations and removed stops from old continuations but admits new temporary service", async () => {
+    const temporary = { id: "104", name: "Náhradní zastávka" };
+    const newService = schedule(
+      "temporary",
+      "tram",
+      [
+        ["104", 32800],
+        ["103", 33400],
+      ],
+      boundary,
+    );
+    for (const changed of [{ ...next, lat: 50.09 }, undefined]) {
+      const current = [a, c, temporary, ...(changed ? [changed] : [])];
+      const router = await createPidPreviewRouter([
+        version(older, [a, b, c], [late]),
+        version(boundary, current, [newService]),
+      ]);
+      expect(
+        await router.search({
+          from: placeId("101"),
+          to: placeId("103"),
+          civilDate: older,
+          time: "23:50",
+          horizonMinutes: 40,
+          maxTransfers: 0,
+        }),
+      ).toBeUndefined();
+      expect(
+        await router.search({
+          from: placeId("104"),
+          to: placeId("103"),
+          civilDate: boundary,
+          time: "09:00",
+          horizonMinutes: 40,
+          maxTransfers: 0,
+        }),
+      ).toMatchObject({ legs: [{ boarding: { name: "Náhradní zastávka" } }] });
+    }
+  });
+});
+
+describe("PID walking coverage and accessibility", () => {
+  it("reports stairs as inaccessible and requires full authoritative coverage to mark a path supported", () => {
+    const { normalized } = fixture();
+    const routes = buildWalkingLinks(
+      normalized,
+      [
+        {
+          id: "stairs",
+          from: stopId("A1"),
+          to: stopId("B1"),
+          mode: 2,
+          bidirectional: false,
+          stairs: 25,
+          lengthMetres: 20,
+        },
+      ],
+      [],
+      "2026-12-06",
+    );
+    expect(routes.get(stopId("A1"))?.get(stopId("B1"))).toMatchObject({
+      accessibility: "inaccessible",
+      distanceMetres: 20,
+      distanceBasis: "routed-or-published",
+    });
+    expect(aggregateWalkingAccessibility(["supported", "unknown"])).toBe(
+      "unknown",
+    );
+    expect(
+      aggregateWalkingAccessibility(["supported", "inaccessible", "unknown"]),
+    ).toBe("inaccessible");
+    expect(aggregateWalkingAccessibility(["supported", "supported"])).toBe(
+      "supported",
+    );
+    expect(auditPidWalkingCoverage(normalized, routes, [])).toMatchObject({
+      edges: 2,
+      inaccessibleEdges: 2,
+      supportedEdges: 0,
+      conservativeGeographicFallbackStops: 0,
+    });
+  });
+
+  it("rejects a routed-looking shortcut between unrelated published nodes", () => {
+    const { normalized } = fixture();
+    const links = buildWalkingLinks(
+      normalized,
+      [],
+      [
+        {
+          from: "A1",
+          to: "TR",
+          start: [14.43, 50.08],
+          end: [14.43, 50.08],
+          distanceMetres: 25,
+          snapMetres: [1, 1],
+          source: "https://routing.openstreetmap.de/routed-foot/example",
+          checkedAt: "2026-12-06",
+          validThrough: "2026-12-06",
+        },
+      ],
+      "2026-12-06",
+    );
+    expect(links.size).toBe(0);
   });
 });

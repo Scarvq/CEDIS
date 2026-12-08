@@ -445,7 +445,13 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
   private tripsOn(
     serviceDate: string,
     route?: string,
-    window?: { start: number; end: number; modes?: readonly NetworkMode[] },
+    window?: {
+      start: number;
+      end: number;
+      modes?: readonly NetworkMode[];
+      includeDriverCoordination?: boolean;
+      boardAt?: readonly string[];
+    },
   ) {
     if (!validServiceDate(serviceDate))
       throw new Error("Expected a valid service date in YYYY-MM-DD format");
@@ -455,7 +461,12 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
           SELECT t.* FROM trips t JOIN services s ON s.id=t.service JOIN routes r ON r.id=t.route
           WHERE ${activeOnDate} AND ${this.routeFilter("r")}
             ${window.modes?.length ? "AND r.mode IN (SELECT value FROM json_each($modes))" : ""}
-            AND EXISTS (SELECT 1 FROM calls b WHERE b.trip=t.id AND b.pickup=0 AND b.departure BETWEEN $start AND $end)
+            AND EXISTS (
+              SELECT 1 FROM calls b WHERE b.trip=t.id
+                AND ${window.includeDriverCoordination ? "b.pickup IN (0, 3)" : "b.pickup=0"}
+                AND b.departure BETWEEN $start AND $end
+                ${window.boardAt ? "AND b.stop IN (SELECT value FROM json_each($boardAt))" : ""}
+            )
         )`
       : "";
     const tripCalls = this.db.prepare(`
@@ -472,6 +483,7 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
       ...parameters,
       ...(route === undefined ? {} : { $route: route }),
       ...(window ? { $start: window.start, $end: window.end } : {}),
+      ...(window?.boardAt ? { $boardAt: JSON.stringify(window.boardAt) } : {}),
       ...(window?.modes?.length
         ? { $modes: JSON.stringify(window.modes) }
         : {}),
@@ -512,6 +524,10 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     start: number,
     end: number,
     modes?: readonly NetworkMode[],
+    options?: {
+      includeDriverCoordination?: boolean;
+      boardAt?: readonly StopId[];
+    },
   ) {
     if (
       !Number.isSafeInteger(start) ||
@@ -521,7 +537,15 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     ) {
       throw new Error("Invalid service-day time window");
     }
-    return this.tripsOn(serviceDate, undefined, { start, end, modes });
+    return this.tripsOn(serviceDate, undefined, {
+      start,
+      end,
+      modes,
+      includeDriverCoordination: options?.includeDriverCoordination,
+      boardAt: options?.boardAt?.flatMap(
+        (id) => this.external("stop", id) ?? [],
+      ),
+    });
   }
 
   async getTripsByRouteId(routeId: RouteId, serviceDate: string) {

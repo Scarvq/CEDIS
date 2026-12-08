@@ -411,6 +411,10 @@ export async function openPidPassengerPair(root: string, date: ServiceDate) {
       : active;
   if (date < pair.coverage.start || date > pair.coverage.end)
     throw new Error("No qualified PID snapshot covers the requested date");
+  return openQualifiedPair(root, pair);
+}
+
+async function openQualifiedPair(root: string, pair: QualifiedPair) {
   const catalog = await readQualifiedCatalog(root, pair);
   const pathways = await json<Awaited<ReturnType<typeof readPidPathways>>>(
     join(directory(root, "qualified", pair.id), "pathways.json"),
@@ -420,5 +424,34 @@ export async function openPidPassengerPair(root: string, date: ServiceDate) {
     catalog,
     pair.maximumServiceSecond,
   );
-  return { id: pair.id, provider, catalog, pathways };
+  return { id: pair.id, coverage: pair.coverage, provider, catalog, pathways };
+}
+
+export async function openPidVersionSet(root: string) {
+  // Read the active pointer exactly once. An activation during the request affects only later requests.
+  const pointer = await readPointer(root);
+  if (!pointer)
+    throw new Error("No qualified PID passenger snapshot is active");
+  const active = await readPair(root, pointer.current);
+  const previous = pointer.previous
+    ? await readPair(root, pointer.previous)
+    : undefined;
+  const older =
+    previous && previous.coverage.start < active.coverage.start
+      ? previous
+      : undefined;
+  const opened: Awaited<ReturnType<typeof openQualifiedPair>>[] = [];
+  try {
+    for (const pair of older ? [older, active] : [active])
+      opened.push(await openQualifiedPair(root, pair));
+    return {
+      versions: opened,
+      close() {
+        for (const row of opened) row.provider.close();
+      },
+    };
+  } catch (error) {
+    for (const row of opened) row.provider.close();
+    throw error;
+  }
 }
