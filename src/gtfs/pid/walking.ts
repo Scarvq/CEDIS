@@ -2,6 +2,7 @@ import type { ServiceDate, StopId } from "../../transport/model";
 import type { NetworkStop } from "../../transport/network";
 import { openGtfsZip } from "../reader.ts";
 import { metres, type PidNormalization } from "./normalize.ts";
+import type { RoutedWalkingSegment } from "./walking-graph.ts";
 
 export interface Pathway {
   readonly id: string;
@@ -36,6 +37,7 @@ export interface WalkingLink {
     | "gtfs-pathway"
     | "boarding-area"
     | "verified-pedestrian-route"
+    | "valhalla-pedestrian-route"
     | "verified-same-pole"
   )[];
   readonly evidence: readonly string[];
@@ -117,6 +119,7 @@ export function buildWalkingLinks(
   pathways: readonly Pathway[],
   street: readonly StreetEvidence[],
   date: ServiceDate,
+  routed: readonly RoutedWalkingSegment[] = [],
 ) {
   const passengers = new Set([...network.byPlace.values()].flat());
   const graph = new Map<StopId, Edge[]>();
@@ -239,6 +242,21 @@ export function buildWalkingLinks(
       estimated: true,
       accessibility: "unknown",
       distanceMetres: row.distanceMetres,
+      distanceBasis: "routed-or-published",
+    });
+  }
+
+  for (const segment of routed) {
+    if (!lookup(segment.from) || !lookup(segment.to))
+      throw new Error("Unknown generated walking endpoint");
+    add(segment.from, {
+      to: segment.to,
+      seconds: segment.seconds,
+      kind: "valhalla-pedestrian-route",
+      evidence: segment.id,
+      estimated: true,
+      accessibility: segment.accessibility,
+      distanceMetres: segment.distanceMetres,
       distanceBasis: "routed-or-published",
     });
   }

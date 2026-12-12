@@ -103,3 +103,103 @@ export function auditPidWalkingCoverage(
     unknownAccessibilityEdges: edges - inaccessibleEdges - supportedEdges,
   };
 }
+
+export function auditPassengerWalking(
+  network: PidNormalization,
+  walking: WalkingIndex,
+  available: (id: StopId) => boolean,
+  covered: (point: readonly [number, number]) => boolean,
+) {
+  type Group = {
+    modes: Set<string>;
+    lines: Set<string>;
+    poles: Set<string>;
+    local: boolean;
+    prague: boolean;
+  };
+  const roles = new Map<
+    StopId,
+    { place: StopGroupId; pole: string; lines: Set<string> }
+  >();
+  const groups = new Map<StopGroupId, Group>();
+  for (const [stop, match] of network.matches) {
+    if (
+      (match.state !== "exact" && match.state !== "confident") ||
+      !available(stop)
+    )
+      continue;
+    const { place, pole } = match.candidate;
+    const lines = pole.lines.filter(({ type }) => type !== "train");
+    const local = covered([pole.lon, pole.lat]);
+    const group = groups.get(place.id) ?? {
+      modes: new Set<string>(),
+      lines: new Set<string>(),
+      poles: new Set<string>(),
+      local: false,
+      prague: place.municipality === "Praha",
+    };
+    const services = new Set(lines.map(({ type, name }) => type + ":" + name));
+    for (const { type } of lines) group.modes.add(type);
+    for (const service of services) group.lines.add(service);
+    group.poles.add(pole.id);
+    group.local ||= local;
+    groups.set(place.id, group);
+    roles.set(stop, { place: place.id, pole: pole.id, lines: services });
+  }
+  const likely = new Set(
+    [...groups].flatMap(([place, group]) =>
+      group.poles.size > 1 && group.lines.size > 1 ? [place] : [],
+    ),
+  );
+  const served = new Set<StopGroupId>();
+  let usefulLinks = 0;
+  let crossModeLinks = 0;
+  for (const links of walking.values()) {
+    for (const link of links.values()) {
+      const a = roles.get(link.from);
+      const b = roles.get(link.to);
+      if (
+        !a ||
+        !b ||
+        a.pole === b.pole ||
+        ![...a.lines].some((line) =>
+          [...b.lines].some((other) => other !== line),
+        )
+      )
+        continue;
+      usefulLinks++;
+      if (
+        [...a.lines].some((line) =>
+          [...b.lines].some(
+            (other) => line.split(":")[0] !== other.split(":")[0],
+          ),
+        )
+      )
+        crossModeLinks++;
+      served.add(a.place);
+      served.add(b.place);
+    }
+  }
+  const localLikely = [...likely].filter((place) => groups.get(place)?.local);
+  const localMultimodal = localLikely.filter(
+    (place) => groups.get(place)!.modes.size > 1,
+  );
+  return {
+    networkLikely: likely.size,
+    networkLikelyUseful: [...likely].filter((place) => served.has(place))
+      .length,
+    extractLikely: localLikely.length,
+    extractLikelyUseful: localLikely.filter((place) => served.has(place))
+      .length,
+    extractMultimodal: localMultimodal.length,
+    extractMultimodalUseful: localMultimodal.filter((place) =>
+      served.has(place),
+    ).length,
+    outsidePragueMultiPoleSingleLine: [...groups.values()].filter(
+      (group) =>
+        !group.prague && group.poles.size > 1 && group.lines.size === 1,
+    ).length,
+    usefulLinks,
+    crossModeLinks,
+  };
+}

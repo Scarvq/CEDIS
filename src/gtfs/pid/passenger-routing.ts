@@ -139,6 +139,7 @@ export function searchPassengerTimetable(
   const departures = new Map<StopId, Board[]>();
   const terminal = new Map<ScheduledTrip, Map<number, PassengerPosition>>();
   const placeByNode = new Map<StopId, StopGroupId>();
+  const servesDestination = new Set<ScheduledTrip>();
   const sourceByTrip = new Map<ScheduledTrip["trip"], ScheduledTrip>();
   const resolve: PassengerCallResolver =
     resolveCall ??
@@ -166,6 +167,8 @@ export function searchPassengerTimetable(
         if (alighting) {
           alightable.set(index, alighting);
           placeByNode.set(alighting.node, alighting.place);
+          if (destinationIds.has(alighting.node))
+            servesDestination.add(scheduled);
         }
       }
       if (!canUse(call.pickup) || call.departureSeconds === null) continue;
@@ -188,6 +191,7 @@ export function searchPassengerTimetable(
   for (let round = 0; round < maxLegs; round++) {
     const next = new Map<string, Label[]>();
     const allowedMode = options.legModes?.[round];
+    const finalLeg = round + 1 === maxLegs;
 
     function board(
       item: Board,
@@ -195,6 +199,7 @@ export function searchPassengerTimetable(
       transfer?: ScheduledTransfer,
     ) {
       if (allowedMode && item.trip.route.mode !== allowedMode) return;
+      if (finalLeg && !servesDestination.has(item.trip)) return;
       const prior = preceding.journey;
       const originPlace = item.position.place;
       if (prior.legs.some((leg) => tripKey(leg) === tripKey(item.trip))) return;
@@ -245,6 +250,7 @@ export function searchPassengerTimetable(
           if (resolveCall && prior.legs.length && place !== originPlace) break;
           continue;
         }
+        if (finalLeg && !destinationIds.has(position.node)) continue;
         traversed.add(place);
         const leg = {
           ...item.trip,
@@ -329,7 +335,11 @@ export function searchPassengerTimetable(
             i++
           ) {
             const item = entries[i];
-            if (allowedMode && item.trip.route.mode !== allowedMode) continue;
+            if (
+              (allowedMode && item.trip.route.mode !== allowedMode) ||
+              (finalLeg && !servesDestination.has(item.trip))
+            )
+              continue;
             const change = transfers.match(endpoint, {
               stopId: stop,
               routeId: item.trip.route.id,

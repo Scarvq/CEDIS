@@ -18,9 +18,12 @@ import {
   type StreetEvidence,
 } from "../src/gtfs/pid/walking.ts";
 import { auditPidWalkingCoverage } from "../src/gtfs/pid/walking-coverage.ts";
+import { readPrecomputedPidWalkingGraphs } from "../src/gtfs/pid/walking-graph.ts";
 
 const root = resolve(process.env.CEDIS_PID_DATA_DIR ?? "data/gtfs/pid");
-const evidenceFile = process.argv[2];
+const evidenceFile = process.argv[2] === "-" ? undefined : process.argv[2];
+const graphDir = process.argv[4];
+const extraProfiles = process.argv[5];
 const repetitions = Number(process.argv[3] ?? 3);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1 || repetitions > 30)
   throw new Error("Expected 1–30 runs per journey");
@@ -30,7 +33,11 @@ const street = evidenceFile
 const date: ServiceDate = "2026-12-08";
 const pinned = await openPidVersionSet(root);
 const active = pinned.versions.at(-1)!;
-const out = join(root, "readiness", "preview-probes.json");
+const out = join(
+  root,
+  "readiness",
+  graphDir ? "walking-probes.json" : "preview-probes.json",
+);
 const measure = () => performance.now();
 
 function percentiles(times: number[]) {
@@ -42,13 +49,24 @@ function percentiles(times: number[]) {
 }
 try {
   const normalization = active.provider.getPassengerNormalization();
+  globalThis.gc?.();
   let started = measure();
-  const walking = buildWalkingLinks(
-    normalization,
-    active.pathways,
-    street,
-    date,
-  );
+  const heapBeforeGraphs = process.memoryUsage().heapUsed;
+  const graphs = graphDir
+    ? await readPrecomputedPidWalkingGraphs(
+        graphDir,
+        pinned.versions.map(({ id }) => id),
+      )
+    : undefined;
+  const graphLoadMs = measure() - started;
+  globalThis.gc?.();
+  const graphHeapDeltaBytes = process.memoryUsage().heapUsed - heapBeforeGraphs;
+  if (graphDir && !graphs?.has(active.id))
+    throw new Error("No generated walking graph for the active snapshot");
+  started = measure();
+  const walking =
+    graphs?.get(active.id)?.index ??
+    buildWalkingLinks(normalization, active.pathways, street, date);
   const walkingBuildMs = measure() - started;
   const rules = await active.provider.getTransferRules();
   const available = (
@@ -84,6 +102,7 @@ try {
     "Palmovka",
     "Náměstí Míru",
     "Želivského",
+    "Háje",
     "Háje (AB)",
     "Dejvická",
     "Letňany",
@@ -104,7 +123,11 @@ try {
           normalization.evidence.get(link.to)?.stop.modes.includes("metro"),
       ).length,
       streetLinks: links
-        .filter((link) => link.kinds.includes("verified-pedestrian-route"))
+        .filter(
+          (link) =>
+            link.kinds.includes("verified-pedestrian-route") ||
+            link.kinds.includes("valhalla-pedestrian-route"),
+        )
         .map(({ from, to, seconds, distanceMetres, accessibility }) => ({
           from,
           to,
@@ -115,7 +138,10 @@ try {
       examples: links.slice(0, 3),
     };
   });
-  const router = await createPidPreviewRouter(pinned.versions, street);
+  const router = await createPidPreviewRouter(pinned.versions, street, graphs);
+  const oldRouter = extraProfiles
+    ? await createPidPreviewRouter(pinned.versions, street)
+    : undefined;
   const baseline: readonly ({ name: string; from: string; to: string } & Omit<
     PassengerQuery,
     "from" | "to" | "civilDate"
@@ -254,6 +280,7 @@ try {
   type Profile = (typeof baseline)[number] & {
     expectBlocked?: boolean;
     requireWalkingTransfers?: boolean;
+    expectedNew?: boolean;
   };
   const profiles: Profile[] = [
     ...baseline,
@@ -319,6 +346,10 @@ try {
       legModes: ["tram"],
     },
   ];
+  if (extraProfiles)
+    profiles.push(
+      ...(JSON.parse(await readFile(extraProfiles, "utf8")) as Profile[]),
+    );
   const probes = [];
   for (const profile of profiles) {
     try {
@@ -335,6 +366,15 @@ try {
         selected = await router.search(query);
         times.push(measure() - started);
       }
+      if (profile.expectedNew && (await oldRouter?.search(query)))
+        throw new Error("The baseline also routed this journey");
+      if (
+        profile.expectedNew &&
+        !selected?.transfers.some(({ walk }) =>
+          walk?.kinds.includes("valhalla-pedestrian-route"),
+        )
+      )
+        throw new Error("Expected a newly generated walking link");
       if (!!selected === !!profile.expectBlocked)
         throw new Error("Unexpected itinerary availability");
       if (profile.name === "catalog boundary on board") {
@@ -428,6 +468,8 @@ try {
   }
   const metrics = {
     walkingBuildMs,
+    graphLoadMs,
+    graphHeapDeltaBytes,
     stopLookupMs: percentiles(lookup),
     walkLookupMs: percentiles(walkLookup),
     boundaryResolutionMs: percentiles(boundaryLookup),

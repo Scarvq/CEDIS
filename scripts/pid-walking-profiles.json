@@ -1,0 +1,55 @@
+[
+  {
+    "name": "new Letňany regional bus",
+    "from": "Střížkov",
+    "to": "Kbely",
+    "time": "09:00",
+    "horizonMinutes": 75,
+    "maxTransfers": 1,
+    "legModes": ["metro", "bus"],
+    "requireWalkingTransfers": true,
+    "expectedNew": true
+  },
+  {
+    "name": "new Háje city bus",
+    "from": "Opatov",
+    "to": "Uhříněves",
+    "time": "09:00",
+    "horizonMinutes": 75,
+    "maxTransfers": 1,
+    "legModes": ["metro", "bus"],
+    "requireWalkingTransfers": true,
+    "expectedNew": true
+  },
+  {
+    "name": "new Bořislavka cross-town route",
+    "from": "Hradčanská",
+    "to": "Horoměřice",
+    "time": "09:00",
+    "horizonMinutes": 75,
+    "maxTransfers": 2,
+    "expectedNew": true
+  },
+  {
+    "name": "new Ládví tram to metro",
+    "from": "Kobylisy",
+    "to": "Střížkov",
+    "time": "09:00",
+    "horizonMinutes": 75,
+    "maxTransfers": 1,
+    "legModes": ["tram", "metro"],
+    "requireWalkingTransfers": true,
+    "expectedNew": true
+  },
+  {
+    "name": "new Černý Most regional bay",
+    "from": "Rajská zahrada",
+    "to": "Nehvizdy,Mochovská",
+    "time": "09:00",
+    "horizonMinutes": 75,
+    "maxTransfers": 1,
+    "legModes": ["metro", "bus"],
+    "requireWalkingTransfers": true,
+    "expectedNew": true
+  }
+]

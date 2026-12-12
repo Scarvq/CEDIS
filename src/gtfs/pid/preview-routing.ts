@@ -20,6 +20,7 @@ import {
   type TransferIndex,
 } from "./transfers.ts";
 import { buildWalkingLinks, type StreetEvidence } from "./walking.ts";
+import type { PrecomputedPidWalkingGraph } from "./walking-graph.ts";
 
 type OpenVersion = Awaited<
   ReturnType<typeof openPidVersionSet>
@@ -164,6 +165,7 @@ export function resolveVersionedStop(
 export async function createPidPreviewRouter(
   versions: readonly PreviewVersion[],
   street: readonly StreetEvidence[] = [],
+  walkingGraphs: ReadonlyMap<string, PrecomputedPidWalkingGraph> = new Map(),
 ) {
   if (!versions.length) throw new Error("No PID snapshots to route");
   const contexts = await Promise.all(
@@ -210,19 +212,26 @@ export async function createPidPreviewRouter(
         checkedAt <= firstCivil && validThrough >= lastCivil,
     );
     const indexes = new Map(
-      contexts.map((row) => [
-        row.id,
-        createTransferIndex(
-          row.normalization,
-          row.rules,
-          buildWalkingLinks(
-            row.normalization,
-            row.pathways,
-            scopedStreet,
-            firstCivil < row.coverage.start ? row.coverage.start : firstCivil,
-          ),
-        ),
-      ]),
+      contexts.map((row) => {
+        const graph = walkingGraphs.get(row.id);
+        const first =
+          firstCivil < row.coverage.start ? row.coverage.start : firstCivil;
+        const last =
+          lastCivil > row.coverage.end ? row.coverage.end : lastCivil;
+        const walking =
+          graph && first >= graph.validFrom && last <= graph.validThrough
+            ? graph.index
+            : buildWalkingLinks(
+                row.normalization,
+                row.pathways,
+                scopedStreet,
+                first,
+              );
+        return [
+          row.id,
+          createTransferIndex(row.normalization, row.rules, walking),
+        ] as const;
+      }),
     );
     if (scopedIndexes.size === 4)
       scopedIndexes.delete(scopedIndexes.keys().next().value!);
