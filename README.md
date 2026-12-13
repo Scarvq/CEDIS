@@ -1,19 +1,23 @@
 # CEDIS
 
-Český dopravní informační systém is a fictional Czech public-transport demonstration. The planner calculates journeys from the canonical demo timetable and displays them as timed itineraries and schematic maps.
+**Český dopravní informační systém**
+
+CEDIS is an independent web app and PWA for planning journeys on Czech integrated public transport. It is under active development and has no affiliation with PID, ROPID, IDSOK or České dráhy.
+
+The public baseline includes journey search, scheduled departure boards and interactive MapLibre maps. An OpenStreetMap-derived Protomaps basemap can be supplied as a local PMTiles archive. The default **Demo Region** uses a fictional network and timetable for reproducible testing.
+
+CEDIS has a modular transport-provider architecture, a GTFS Static importer, and a pedestrian-transfer graph for PID development. The PID Beta work includes service-day routing and after-midnight trips. It is currently internal development work, while the public baseline uses Demo Region for ordinary planner searches. Realtime data is not generally supported. Nationwide rail integration is a separate future project.
 
 ## Local development
 
-Use Node.js 24.15 or a newer 24.x release and pnpm 12.10.1.
+Use Node.js 24.15.0 or a newer 24.x release and pnpm 12.10.1.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open [localhost:3000](http://localhost:3000). The planner is at `/`, the illustrative gallery at `/spojeni`, saved examples at `/ulozene`, and the personal preview at `/osobni`. The personal settings panel includes the appearance switch. The wordmark on the planner links to `/o-cedis`.
-
-## Checks
+Open [localhost:3000](http://localhost:3000). Demo Region works without downloading a GTFS feed, walking data or a basemap archive. The repository excludes generated transport data and local map archives.
 
 ```sh
 pnpm format:check
@@ -23,21 +27,16 @@ pnpm test
 pnpm build
 ```
 
-Run `pnpm start` after a successful build to serve it locally. Search requires an online connection to the app. The appearance choice is stored on the device.
+After building, `pnpm start` serves the production build locally.
 
-## Project structure
+## Documentation
 
-- `src/app` contains the App Router screens, metadata, manifest, and semantic design tokens.
-- `src/app/_planner` contains the presentation fixture, journey markup, and planner styles.
-- `src/components` contains the application shell and reusable controls.
-- `src/i18n` exposes Czech messages, locale configuration, and Prague-local 24-hour time formatting.
-- `messages/cs.json` contains the Czech interface copy.
-- `public/icons` contains the CEDIS train icons used by the manifest.
-- `tests` contains the Vitest and React Testing Library suite.
-- [Functional journey planner](docs/functional-planner.md) describes the experience and its JSON API.
-- [Interactive transport maps](docs/interactive-maps.md) describes the map views, data and rendering.
-- [Architecture](docs/architecture.md) describes the application boundaries.
-- [Release candidate 3](docs/release-candidate-3.md) covers Linux packaging, private HTTPS deployment, verification and rollback.
-- [Release candidate 2](docs/release-candidate-2.md) records the private HTTPS preview setup, local verification, and manual deployment gates.
-- [Release candidate 1](docs/release-candidate-1.md) records current security and release evidence, the private preview procedure, and the remaining device checks.
-- [Phase 7 release readiness](docs/release-readiness.md) records the approved baseline and its historical audit.
+- [Architecture](docs/architecture.md) and [transport providers](docs/provider-architecture.md)
+- [Demo Region](docs/demo-region.md) and [interactive maps](docs/interactive-maps.md)
+- [GTFS Static importer](docs/gtfs-provider.md), [PID readiness](docs/pid-preview-readiness.md) and [pedestrian transfers](docs/pid-walking-graph.md)
+
+## Data and software credits
+
+- Basemap data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the Open Database License. The cartographic format and style are from [Protomaps](https://protomaps.com/), with rendering by [MapLibre GL JS](https://maplibre.org/maplibre-gl-js/docs/).
+- PID development uses [PID / ROPID open data](https://pid.cz/o-systemu/opendata/) in the [GTFS Static format](https://gtfs.org/documentation/schedule/reference/). Follow the individual feed and catalog terms when obtaining or sharing snapshots.
+- Pedestrian-transfer preprocessing uses [Valhalla](https://valhalla.github.io/valhalla/) with OpenStreetMap data. Its generated graph is kept local.
