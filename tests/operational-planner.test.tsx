@@ -333,6 +333,39 @@ describe("operational planner", () => {
     expect(screen.getByText(copy.noStops)).toBeVisible();
   });
 
+  it("resets the suggestion scroll position for new text and reopens at the last match with ArrowUp", async () => {
+    await renderPlanner();
+    const input = origin();
+    fireEvent.change(input, { target: { value: "h" } });
+    const list = screen.getByRole("listbox", { name: copy.origin });
+    list.scrollTop = 90;
+    fireEvent.change(input, { target: { value: "hradek" } });
+    expect(list.scrollTop).toBe(0);
+    fireEvent.keyDown(input, { key: "Escape" });
+    fireEvent.keyDown(input, { key: "ArrowUp" });
+    expect(input).toHaveAttribute(
+      "aria-activedescendant",
+      screen.getByRole("option", { name: "Hrádek zastávka" }).id,
+    );
+  });
+
+  it("keeps non-default limits visible when the search options close", async () => {
+    await renderPlanner();
+    const summary = screen.getByText(copy.options).closest("summary")!;
+    fireEvent.click(summary);
+    fireEvent.change(screen.getByLabelText(copy.limit), {
+      target: { value: "10" },
+    });
+    fireEvent.click(screen.getByRole("switch", { name: copy.direct }));
+    fireEvent.click(summary);
+    expect(summary).toHaveTextContent(copy.direct + " · 10 spojení");
+    fireEvent.click(summary);
+    fireEvent.change(screen.getByLabelText(copy.transfers), {
+      target: { value: "1" },
+    });
+    expect(summary).toHaveTextContent("Nejvýše 1 přestup");
+  });
+
   it("validates exact-looking unresolved text and identical selected stops", async () => {
     await renderPlanner();
     fireEvent.change(origin(), { target: { value: "Hrádek" } });

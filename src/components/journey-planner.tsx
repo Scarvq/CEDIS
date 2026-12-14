@@ -508,7 +508,10 @@ export function JourneyPlanner({
   }
 
   const stops = catalog?.stops ?? [];
-  const names = new Map(stops.map(({ id, name }) => [id, name]));
+  const names = useMemo(
+    () => new Map(catalog?.stops.map(({ id, name }) => [id, name])),
+    [catalog],
+  );
   const stopName = (stop: StopId) => names.get(stop) ?? stop;
   const fieldError = (field: SearchField) =>
     errors[field] && (
@@ -518,6 +521,16 @@ export function JourneyPlanner({
     );
   const errorId = (field: SearchField) =>
     errors[field] ? fieldIds[field] + "-error" : undefined;
+  const optionSummary = [
+    maxTransfers === maxPlannerTransfers
+      ? ""
+      : maxTransfers === 0
+        ? copy.direct
+        : `Nejvýše ${maxTransfers} ${maxTransfers === 1 ? copy.transfersOne : copy.transfersFew}`,
+    maxResults !== 5 ? `${maxResults} spojení` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const searchStatus =
     outcome.kind === "loading"
       ? copy.loading
@@ -624,7 +637,9 @@ export function JourneyPlanner({
             <summary>
               <Icon name="calendar" />
               <span>
-                <span className="sr-only">Datum a čas odjezdu </span>
+                {departure.date && departure.time && (
+                  <span className="sr-only">Datum a čas odjezdu </span>
+                )}
                 {departure.date && departure.time
                   ? departure.date + " · " + departure.time
                   : "Datum a čas odjezdu"}
@@ -829,7 +844,14 @@ export function JourneyPlanner({
           <details className="live-options">
             <summary onClick={toggleSearchOptions}>
               <Icon name="sliders" />
-              {copy.options}
+              <span>
+                {copy.options}
+                {optionSummary && (
+                  <small className="live-options__selection">
+                    {optionSummary}
+                  </small>
+                )}
+              </span>
               <Icon name="down" />
             </summary>
             <div className="search-options-motion">
@@ -922,9 +944,11 @@ export function JourneyPlanner({
             <Icon name="left" />
             {copy.edit}
           </button>
-          <h2 id="planner-results-heading" tabIndex={-1}>
-            {copy.summary}
-          </h2>
+          <div className="journey-heading">
+            <h2 id="planner-results-heading" tabIndex={-1}>
+              {copy.summary}
+            </h2>
+          </div>
           {outcome.kind !== "idle" && (
             <div className="live-results__query">
               <strong>

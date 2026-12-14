@@ -53,9 +53,11 @@ export function ConnectionDetails({
             {messages.operational.backResults}
           </ResultsBackLink>
         )}
-        <h1 id="hlavni-obsah" tabIndex={-1}>
-          {title}
-        </h1>
+        <div className="journey-heading">
+          <h1 id="hlavni-obsah" tabIndex={-1}>
+            {title}
+          </h1>
+        </div>
         <p className="connection-page__endpoints">{endpoints}</p>
       </header>
       {map ? (

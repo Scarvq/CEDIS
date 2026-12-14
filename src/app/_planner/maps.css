@@ -321,6 +321,9 @@
   background: var(--color-inset);
 }
 .cedis-map-stop-list summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-height: 2.75rem;
   padding: 0.65rem;
   border-radius: 0.75rem;
@@ -334,13 +337,18 @@
 }
 .cedis-map-stop-list summary::before {
   content: "";
-  display: inline-block;
-  margin-inline-end: 0.5rem;
-  border-block: 0.28rem solid transparent;
-  border-inline-start: 0.38rem solid currentColor;
+  order: 1;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: auto var(--space-1);
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  color: var(--color-accent);
+  rotate: 45deg;
 }
 .cedis-map-stop-list[open] summary::before {
-  rotate: 90deg;
+  rotate: 225deg;
 }
 .cedis-map-stop-list__body {
   padding: 0.25rem 0.65rem 0.65rem;
@@ -369,6 +377,7 @@
 .cedis-map-call-times {
   display: grid;
   justify-items: end;
+  font-variant-numeric: tabular-nums;
 }
 .cedis-map-call-times,
 .cedis-map-network-list p {
@@ -386,6 +395,12 @@
 }
 .map-stop-link:is(:hover, [aria-pressed="true"]) {
   text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.map-stop-link[aria-pressed="true"] {
+  background: var(--color-accent-soft);
+  border-radius: var(--space-1);
+  font-weight: 650;
 }
 .map-call-transfer {
   display: inline-block;

@@ -1,6 +1,14 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { messages } from "../i18n";
 import type { PlannerStop } from "../journeys/contract";
 
@@ -40,23 +48,34 @@ export function StopCombobox({
 }: StopComboboxProps) {
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   const activeOption = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-  const words = value.stop ? [] : normalize(value.text).split(/\s+/);
-  const options = stops.filter((stop) =>
-    words.every((word) => normalize(stop.name).includes(word)),
-  );
+  const [highlighted, setHighlighted] = useState<PlannerStop["id"]>();
   const expanded = open && !disabled;
+  const query = value.stop ? "" : value.text;
+  const getOptions = useCallback(() => {
+    const words = normalize(query).split(/\s+/);
+    return stops.filter((stop) =>
+      words.every((word) => normalize(stop.name).includes(word)),
+    );
+  }, [stops, query]);
+  const options = useMemo(
+    () => (expanded ? getOptions() : []),
+    [expanded, getOptions],
+  );
+  const active = options.findIndex((stop) => stop.id === highlighted);
   const optionId = (index: number) => listId + "-" + index;
 
-  useEffect(() => {
-    if (expanded) activeOption.current?.scrollIntoView?.({ block: "nearest" });
-  }, [active, expanded]);
+  useLayoutEffect(() => {
+    if (!expanded || !list.current) return;
+    if (active < 0) list.current.scrollTop = 0;
+    else activeOption.current?.scrollIntoView?.({ block: "nearest" });
+  }, [active, expanded, options]);
 
   function close() {
     setOpen(false);
-    setActive(-1);
+    setHighlighted(undefined);
   }
 
   function select(stop: PlannerStop) {
@@ -69,15 +88,11 @@ export function StopCombobox({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setOpen(true);
-      if (!options.length) return;
+      const items = expanded ? options : getOptions();
+      if (!items.length) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive(
-        !expanded || active < 0
-          ? step === 1
-            ? 0
-            : options.length - 1
-          : (active + step + options.length) % options.length,
-      );
+      const start = active < 0 && step < 0 ? 0 : active;
+      setHighlighted(items[(start + step + items.length) % items.length].id);
     } else if (event.key === "Escape" && expanded) {
       event.preventDefault();
       close();
@@ -119,7 +134,7 @@ export function StopCombobox({
           onBlur={close}
           onChange={(event) => {
             onChange({ text: event.currentTarget.value });
-            setActive(-1);
+            setHighlighted(undefined);
             setOpen(true);
           }}
           onKeyDown={keyDown}
@@ -133,7 +148,7 @@ export function StopCombobox({
               onChange({ text: "" });
               input.current?.focus();
               setOpen(true);
-              setActive(-1);
+              setHighlighted(undefined);
             }}
           >
             <span aria-hidden="true">×</span>
@@ -142,6 +157,7 @@ export function StopCombobox({
       </div>
       <div className="planner-stop__popup" hidden={!expanded}>
         <ul
+          ref={list}
           id={listId}
           className="planner-stop__options"
           role="listbox"
