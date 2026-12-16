@@ -176,6 +176,8 @@ function PlannerWorkspace({
   const [modes, setModes] = useState<readonly PlannerMode[]>(
     networkModes[network],
   );
+  const pidModes = useMemo(() => modes.filter(isPidMode), [modes]);
+  const canSearchPid = pid && pidModes.length > 0;
   const [maxTransfers, setMaxTransfers] = useState(transferLimit);
   const reachKey = JSON.stringify([
     network,
@@ -194,7 +196,7 @@ function PlannerWorkspace({
     const date = parseDate(departure.date),
       minute = parseDepartureTime(departure.time);
     if (
-      !pid ||
+      !canSearchPid ||
       !origin.stop ||
       !validServiceDate(date) ||
       !Number.isInteger(minute)
@@ -216,7 +218,7 @@ function PlannerWorkspace({
         toStopId: target.id,
         serviceDate: date,
         departureFromMinutes: minute,
-        allowedModes: modes.filter(isPidMode),
+        allowedModes: pidModes,
         maxTransfers,
       }),
     })
@@ -255,12 +257,12 @@ function PlannerWorkspace({
     return () => controller.abort();
   }, [
     reachKey,
-    pid,
+    canSearchPid,
     origin.stop,
     catalog,
     departure.date,
     departure.time,
-    modes,
+    pidModes,
     maxTransfers,
   ]);
   const [continuation, setContinuation] = useState<string>();
@@ -318,7 +320,12 @@ function PlannerWorkspace({
     null,
   );
 
+  const loadedPidCatalog = useRef<string | null>(null);
   useEffect(() => {
+    // Defer date-specific stop lookups while no PID mode is selected.
+    // Re-enabling a mode can reuse the catalog if the date hasn't changed.
+    const key = JSON.stringify([catalogDate, catalogRetry]);
+    if (pid && (!canSearchPid || loadedPidCatalog.current === key)) return;
     const controller = new AbortController();
     const path = pid
       ? "/api/pid/stops" + (catalogDate ? "?date=" + catalogDate : "")
@@ -335,6 +342,7 @@ function PlannerWorkspace({
             readPlannerFailure(body, network)?.error.message ?? pidUnavailable,
           );
         if (!controller.signal.aborted) {
+          if (pid) loadedPidCatalog.current = key;
           setCatalog(body as PlannerCatalog);
           setCatalogError(undefined);
           setRecent(readRecentSearches(network));
@@ -381,6 +389,7 @@ function PlannerWorkspace({
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
+          loadedPidCatalog.current = null;
           setCatalog(undefined);
           setCatalogError(
             pid && error instanceof PidCatalogFailure
@@ -391,8 +400,11 @@ function PlannerWorkspace({
           );
         }
       });
+    return () => controller.abort();
+  }, [catalogRetry, catalogDate, network, pid, canSearchPid]);
+
+  useEffect(() => {
     return () => {
-      controller.abort();
       searchRequest.current?.abort();
       searchRequest.current = null;
     };
@@ -691,7 +703,7 @@ function PlannerWorkspace({
     event.preventDefault();
     if (!catalog) return;
     const next: FieldErrors = {};
-    if (pid && modes.length && modes.every((mode) => mode === "rail")) {
+    if (pid && modes.length && !canSearchPid) {
       showFieldErrors({
         allowedModes: "Vyhledávání vlaků zatím není připojeno.",
       });
@@ -731,7 +743,7 @@ function PlannerWorkspace({
     };
     void run(
       pid
-        ? { ...base, network: "pid", allowedModes: modes.filter(isPidMode) }
+        ? { ...base, network: "pid", allowedModes: pidModes }
         : {
             ...base,
             maxResults,
@@ -875,12 +887,12 @@ function PlannerWorkspace({
               value={destination}
               excluded={origin.stop?.id}
               reachable={
-                pid && reachState?.key === reachKey
+                canSearchPid && reachState?.key === reachKey
                   ? reachState.places
                   : undefined
               }
               pending={
-                pid &&
+                canSearchPid &&
                 !!origin.stop &&
                 validServiceDate(parseDate(departure.date)) &&
                 Number.isInteger(parseDepartureTime(departure.time)) &&

@@ -215,6 +215,77 @@ afterEach(() => {
 });
 
 describe("operational planner", () => {
+  it("skips PID requests with only Vlak or no modes and resumes with Metro", async () => {
+    const catalog = {
+      ok: true,
+      fictional: false,
+      health: "ready",
+      calendar: stops.calendar,
+      stops: ["Můstek", "Muzeum"].map((name, index) => ({
+        id: "stop-group:pid:place:" + String(index).repeat(24),
+        name,
+        locality: "",
+      })),
+    };
+    fetchMock.mockImplementation(async (url) =>
+      Response.json(
+        String(url).startsWith("/api/pid/stops")
+          ? catalog
+          : { ok: true, certain: true, excluded: [] },
+      ),
+    );
+    render(
+      <AppShell>
+        <JourneyPlanner preference="pid" />
+      </AppShell>,
+    );
+    await waitFor(() => expect(origin()).toBeEnabled());
+    select(origin(), "mustek", "Můstek");
+    const modes = within(screen.getByRole("group", { name: copy.modes }));
+    const train = modes.getByRole("checkbox", { name: "Vlak" });
+    const metro = modes.getByRole("checkbox", { name: "Metro" });
+    fireEvent.click(train);
+    for (const mode of modes.getAllByRole("checkbox", { checked: true })) {
+      if (mode !== train && mode !== metro) fireEvent.click(mode);
+    }
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      "/api/pid/reachability",
+      expect.objectContaining({
+        body: expect.stringContaining('"allowedModes":["metro"]'),
+      }),
+    );
+    fetchMock.mockClear();
+    fireEvent.click(metro);
+    fireEvent.change(destination(), { target: { value: "muzeum" } });
+    expect(screen.queryByText("Načítám dostupné cíle…")).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Muzeum" }));
+    fireEvent.click(submit());
+    expect(
+      screen.getByText("Vyhledávání vlaků zatím není připojeno."),
+    ).toBeVisible();
+    fireEvent.click(train);
+    fireEvent.click(submit());
+    expect(screen.getByText(copy.errors.INVALID_MODE)).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(metro);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/pid/reachability");
+
+    fireEvent.click(metro);
+    fetchMock.mockClear();
+    openDeparture();
+    fireEvent.change(date(), { target: { value: "2026-11-21" } });
+    fireEvent.blur(date());
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.click(metro);
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/pid/stops?date=2026-11-21",
+        expect.anything(),
+      ),
+    );
+  });
+
   it("keeps secondary controls closed and searches with all visible modes by default", async () => {
     await renderPlanner();
     expect(
