@@ -87,7 +87,15 @@
   color: var(--color-ink);
 }
 .planner-stop__options li {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
   cursor: pointer;
+}
+.planner-stop__options li:has(small) {
+  font-weight: 600;
 }
 .planner-stop__options li:hover,
 .planner-stop__options li[aria-selected="true"] {
@@ -410,9 +418,6 @@
 .live-later:focus-visible {
   outline-offset: -2px;
 }
-.live-card .journey-modes {
-  align-items: center;
-}
 .live-card[aria-expanded="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
@@ -654,5 +659,165 @@
   }
   .live-detail {
     grid-column: 3;
+  }
+}
+
+.network-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-block-end: var(--space-3);
+  color: var(--color-secondary);
+  font-size: var(--text-meta);
+  font-weight: 550;
+}
+.network-picker select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink);
+  background: var(--color-inset);
+  border: var(--border-subtle);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.network-picker select:hover {
+  border-color: var(--color-control-line);
+}
+@container journey-search (width < 25rem) {
+  .network-picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-block-end: var(--space-2);
+  }
+  .network-picker > span:first-child,
+  .network-picker select:last-child {
+    grid-column: 1 / -1;
+  }
+  .network-picker select {
+    min-height: 2.75rem;
+    padding-inline: var(--space-2);
+  }
+}
+@container journey-search (width < 18rem) {
+  .network-picker > span:first-child {
+    grid-column: 1;
+  }
+  .network-picker .network-beta {
+    grid-area: 1 / 2;
+  }
+  .network-picker select {
+    grid-column: 1 / -1;
+  }
+}
+.network-picker option {
+  color: CanvasText;
+  background: Canvas;
+}
+.network-beta {
+  display: inline-block;
+  border-radius: var(--space-1);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  padding: 0.2rem 0.375rem;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.pid-beta-notice {
+  color: var(--color-secondary);
+  font-size: var(--text-meta);
+  margin-block: var(--space-3) 0;
+}
+.pid-beta-notice strong {
+  color: var(--color-ink);
+}
+.planner-stop__locality {
+  display: block;
+  color: var(--color-secondary);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+.live-card .journey-modes {
+  align-items: center;
+}
+.pid-journey-meta {
+  color: var(--color-secondary);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+.live-workspace[data-network="pid"] .journey-mode-picker__choices {
+  display: flex;
+  flex-wrap: wrap;
+}
+.live-workspace[data-network="pid"] .journey-filter--mode {
+  flex: 1 1 7rem;
+}
+/* Seven modes fit as three short labels followed by two wider pairs. */
+@container journey-search (19rem <= width < 24rem) {
+  .live-workspace[data-network="pid"] .journey-filter--mode {
+    flex-basis: 40%;
+  }
+  .live-workspace[data-network="pid"] .journey-filter--mode:nth-child(-n + 3) {
+    flex-basis: 30%;
+  }
+}
+[data-mode="metro"] {
+  --mode-color: #59c8ed;
+  --mode-surface: #162d3a;
+}
+[data-mode="trolleybus"] {
+  --mode-color: #8ad7b0;
+  --mode-surface: #193027;
+}
+[data-mode="ferry"] {
+  --mode-color: #78d4de;
+  --mode-surface: #183137;
+}
+[data-mode="funicular"] {
+  --mode-color: #c89efa;
+  --mode-surface: #2d243b;
+}
+:root[data-theme="light"] [data-mode="metro"] {
+  --mode-color: #075a7a;
+  --mode-surface: #e4f3fa;
+}
+:root[data-theme="light"] [data-mode="trolleybus"] {
+  --mode-color: #176749;
+  --mode-surface: #e6f4ea;
+}
+:root[data-theme="light"] [data-mode="ferry"] {
+  --mode-color: #086476;
+  --mode-surface: #e2f5f6;
+}
+:root[data-theme="light"] [data-mode="funicular"] {
+  --mode-color: #6d3792;
+  --mode-surface: #f2eafb;
+}
+
+@supports (appearance: base-select) {
+  .network-picker select,
+  .network-picker select::picker(select) {
+    appearance: base-select;
+  }
+  .network-picker select::picker(select) {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    border: var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+  .network-picker option {
+    min-height: 2.75rem;
+    padding-inline: var(--space-2);
+    background: var(--color-surface);
+    color: var(--color-ink);
+  }
+  .network-picker option:is(:checked, :hover, :focus-visible) {
+    background: var(--color-selection-surface);
   }
 }

@@ -1,4 +1,7 @@
-import type { JourneyConnection, JourneyLeg } from "../search/types";
+import type {
+  PlannerConnection,
+  PlannerLeg,
+} from "../journeys/passenger-contract";
 import type { StopId } from "../transport/model";
 import {
   featureCollection,
@@ -15,20 +18,23 @@ interface JourneyCall {
   readonly departure?: number | null;
 }
 
-export function legCalls(leg: JourneyLeg): readonly JourneyCall[] {
+export function legCalls(leg: PlannerLeg): readonly JourneyCall[] {
   return [leg.boarding, ...leg.intermediateStops, leg.alighting];
 }
 
 export function journeyRoles(
-  connection?: JourneyConnection,
+  connection?: PlannerConnection,
 ): ReadonlyMap<StopId, StopRole> {
   const roles = new Map<StopId, StopRole>();
   if (!connection) return roles;
   for (const leg of connection.legs) {
     for (const call of legCalls(leg)) roles.set(call.stopId, "intermediate");
   }
-  for (const transfer of connection.transfers)
+  for (const transfer of connection.transfers) {
     roles.set(transfer.stopId, "transfer");
+    if ("boardingStopId" in transfer)
+      roles.set(transfer.boardingStopId, "transfer");
+  }
   roles.set(connection.fromStopId, "origin");
   roles.set(connection.toStopId, "destination");
   return roles;
@@ -36,9 +42,10 @@ export function journeyRoles(
 
 export function journeyLines(
   stops: readonly StopFeature[],
-  connection?: JourneyConnection,
+  connection?: PlannerConnection,
 ) {
-  if (!connection) return featureCollection<RouteFeature>([]);
+  if (!connection || !connection.fictional)
+    return featureCollection<RouteFeature>([]);
   const positions = new Map(
     stops.map((point) => [point.id, point.geometry.coordinates]),
   );

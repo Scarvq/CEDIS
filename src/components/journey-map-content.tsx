@@ -1,7 +1,8 @@
 "use client";
 
 import type { PlannerStop } from "../journeys/contract";
-import type { JourneyConnection } from "../search/types";
+import type { PlannerConnection } from "../journeys/passenger-contract";
+import type { PassengerMapNetwork } from "../maps/contract";
 import type { StopId } from "../transport/model";
 import { JourneySheet } from "./journey-sheet";
 import { TransportMap } from "./transport-map";
@@ -10,8 +11,10 @@ export function JourneyMapContent({
   connection,
   stops,
   preview = false,
+  network,
 }: {
-  readonly connection: JourneyConnection;
+  readonly connection: PlannerConnection;
+  readonly network?: PassengerMapNetwork;
   readonly stops: readonly PlannerStop[];
   readonly preview?: boolean;
 }) {
@@ -20,6 +23,7 @@ export function JourneyMapContent({
   return (
     <TransportMap
       connection={connection}
+      suppliedNetwork={network}
       name={name}
       journeySheet={
         preview ? undefined : (

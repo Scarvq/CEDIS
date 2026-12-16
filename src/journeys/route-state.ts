@@ -1,20 +1,17 @@
-import type { JourneySearchRequest } from "./contract";
-import { parseQuery } from "./validate";
+import type { PlannerQuery } from "./passenger-contract";
+import { parsePidQuery, parseQuery } from "./validate";
 
 export const detailPath = "/spojeni/detail";
 export const journeyMapPath = detailPath + "/mapa";
 
-export function journeyHref(
-  path: string,
-  query: JourneySearchRequest,
-  id?: string,
-) {
+export function journeyHref(path: string, query: PlannerQuery, id?: string) {
   const values = new URLSearchParams({
     from: query.fromStopId,
     to: query.toStopId,
     date: query.serviceDate,
     at: String(query.departureFromMinutes),
   });
+  if ("network" in query) values.set("network", query.network);
   if (query.allowedModes) values.set("modes", query.allowedModes.join(","));
   if (query.maxTransfers !== undefined)
     values.set("changes", String(query.maxTransfers));
@@ -40,6 +37,7 @@ export function readJourneyRoute(params: URLSearchParams) {
     "changes",
     "limit",
     "journey",
+    "network",
   ]);
   for (const [key, value] of params) {
     if (!names.delete(key) || value.length > (key === "journey" ? 1400 : 64))
@@ -50,7 +48,7 @@ export function readJourneyRoute(params: URLSearchParams) {
   if (id !== undefined && !id.startsWith("journey:")) return undefined;
 
   try {
-    const query = parseQuery({
+    const body = {
       fromStopId: params.get("from"),
       toStopId: params.get("to"),
       serviceDate: params.get("date"),
@@ -58,7 +56,16 @@ export function readJourneyRoute(params: URLSearchParams) {
       allowedModes: params.get("modes")?.split(","),
       maxTransfers: integerParam(params, "changes"),
       maxResults: integerParam(params, "limit"),
-    });
+    };
+    const network = params.get("network");
+    const query =
+      network === "pid"
+        ? parsePidQuery({ ...body, network })
+        : network === null
+          ? parseQuery(body)
+          : undefined;
+    if (!query || (id && (network === "pid") !== id.startsWith("journey:pid-")))
+      return;
     return { query, id };
   } catch {
     return undefined;

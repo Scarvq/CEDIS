@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CedisWordmark } from "../components/cedis-wordmark";
+import { PidMapPreview } from "../components/pid-map-preview";
 import { DemoMapPreview } from "../components/demo-map-preview";
 import { JourneyPlanner } from "../components/journey-planner";
 import { messages } from "../i18n";
@@ -24,7 +25,11 @@ export default function PlannerPage() {
           {planner.title}
         </h1>
       </div>
-      <JourneyPlanner mapPreview={<DemoMapPreview />} />
+      <JourneyPlanner
+        mapPreview={<DemoMapPreview />}
+        pidMapPreview={<PidMapPreview />}
+        showSelector
+      />
     </div>
   );
 }

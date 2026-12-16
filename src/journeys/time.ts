@@ -42,6 +42,13 @@ export function formatServiceMinute(minutes: number) {
   );
 }
 
+export function formatJourneyMinute(minutes: number) {
+  const day = Math.floor(minutes / 1440);
+  return (
+    formatServiceMinute(minutes % 1440) + (day > 0 ? " (+" + day + ")" : "")
+  );
+}
+
 export function formatServiceDate(date: string) {
   return serviceDateFormatter.format(new Date(date + "T00:00:00Z"));
 }

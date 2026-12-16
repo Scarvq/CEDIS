@@ -49,11 +49,21 @@ export async function getPidBetaCapability(
   try {
     const [feed, catalog] = await Promise.all([
       readFile(
-        join(root, "snapshots", health.current, "manifest.json"),
+        /* turbopackIgnore: true */ join(
+          root,
+          "snapshots",
+          health.current,
+          "manifest.json",
+        ),
         "utf8",
       ).then((value) => JSON.parse(value) as GtfsManifest),
       readFile(
-        join(root, "qualified", health.current, "source.json"),
+        /* turbopackIgnore: true */ join(
+          root,
+          "qualified",
+          health.current,
+          "source.json",
+        ),
         "utf8",
       ).then((value) => JSON.parse(value) as CatalogSource),
     ]);

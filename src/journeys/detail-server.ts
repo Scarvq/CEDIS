@@ -3,6 +3,7 @@ import "server-only";
 import { isSearchSuccess, isStopCatalog } from "./client-response";
 import { readJourneyRoute } from "./route-state";
 import { listPlannerStops, searchJourneys } from "./server";
+import { resolvePidJourney } from "./pid-server";
 
 export type JourneyPageParams = Record<string, string | string[] | undefined>;
 
@@ -15,6 +16,7 @@ export async function resolveJourney(params: JourneyPageParams) {
 
   const route = readJourneyRoute(values);
   if (!route?.id) return { status: "invalid" } as const;
+  if ("network" in route.query) return resolvePidJourney(route.query, route.id);
 
   // Invoke the existing guarded handlers directly on the server, with no network request.
   const [results, catalog] = await Promise.all([

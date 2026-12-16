@@ -22,7 +22,7 @@
   --color-control-line: light-dark(#7a8998, #3b4b5d);
   --color-ink: light-dark(#17212b, #f5f7fa);
   --color-secondary: light-dark(#566575, #aab5c2);
-  --color-muted: light-dark(#657380, #929fab);
+  --color-muted: light-dark(#616f7c, #929fab);
   --color-accent: light-dark(#295f80, #8cc7e8);
   --color-accent-soft: light-dark(#e1edf4, #17324a);
   --color-selection-surface: light-dark(#e6eef4, #1b2936);
@@ -432,6 +432,10 @@ fieldset:disabled .primary-button--disabled {
   max-width: 62rem;
   margin-inline: auto;
 }
+.departures-screen h1 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  margin-block-end: var(--space-1);
+}
 .departures-screen > p,
 .departures-screen section > p {
   color: var(--color-secondary);
@@ -448,6 +452,16 @@ fieldset:disabled .primary-button--disabled {
   gap: 0.35rem;
   color: var(--color-secondary);
   font-size: 0.875rem;
+}
+.departures-form .planner-stop {
+  width: min(100%, 22rem);
+  padding-block: 0;
+  gap: var(--space-1);
+  border: 0;
+}
+.departures-form .planner-stop__popup {
+  width: 100%;
+  margin-block-start: var(--space-1);
 }
 .departures-form select,
 .departures-form input {
@@ -466,23 +480,111 @@ fieldset:disabled .primary-button--disabled {
   color: white;
   font-weight: 700;
 }
+.departure-submit:disabled {
+  background: var(--color-disabled-action);
+  color: var(--color-secondary);
+  cursor: not-allowed;
+}
+.departure-submit:enabled:hover {
+  background: var(--color-primary-hover);
+}
+.departure-submit:enabled:active {
+  background: var(--color-primary-pressed);
+}
 .departure-board {
+  margin-block-start: var(--space-2);
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--color-line);
 }
-.departure-board li {
+.departure-board a {
+  position: relative;
   display: grid;
-  grid-template-columns: 4.5rem 7rem minmax(0, 1fr);
+  grid-template-columns: 4.5rem 7rem minmax(0, 1fr) 1rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0.9rem 0.5rem;
   border-bottom: 1px solid var(--color-line);
 }
+.departure-board a > svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-accent);
+}
+.departure-board a:is(:hover, :focus-visible) {
+  background: var(--color-raised);
+}
+.departure-board a:focus-visible {
+  outline-offset: -2px;
+}
+.departure-board a:active {
+  background: var(--color-accent-soft);
+}
+.trip-detail .departure-line {
+  vertical-align: middle;
+}
+.connection-page.trip-detail .connection-page__layout {
+  grid-template-areas: "itinerary" "map";
+}
+@media (width >= 48rem) {
+  .connection-page.trip-detail .connection-page__layout {
+    grid-template-areas: "itinerary map";
+  }
+}
+.trip-detail .trip-schedule {
+  margin-block-end: var(--space-3);
+  color: var(--color-secondary);
+  font-size: 0.875rem;
+}
+.trip-detail .trip-note {
+  font-size: var(--text-meta);
+  color: var(--color-secondary);
+  margin-block-start: 0.125rem;
+}
+.trip-detail .journey-story__endpoint[data-event="intermediate"] {
+  padding-bottom: 0.875rem;
+}
+.trip-detail .journey-story__endpoint[data-event="intermediate"]::after {
+  inset-block: 0;
+}
+.trip-detail .journey-story__endpoint[data-event="intermediate"]::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-start: calc(-0.25rem + 1px);
+  margin-block-start: -0.25rem;
+}
+.trip-detail
+  [data-event="intermediate"]
+  :is(.journey-story__time time, .journey-story__stop > p) {
+  font-size: 0.9375rem;
+  font-weight: 550;
+}
+.trip-detail
+  .journey-story__endpoint[data-event="departure"]
+  .trip-note:first-of-type {
+  color: var(--mode-color);
+  font-weight: 620;
+}
+.trip-detail .connection-page__layout:not(:has(.connection-page__map)) {
+  display: block;
+  max-width: 44rem;
+}
 .departure-board time {
   font-size: 1.15rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
+}
+.departure-board strong {
+  overflow-wrap: anywhere;
+}
+@media (width < 32rem) {
+  .departure-board a {
+    grid-template-columns: 3.75rem 5rem minmax(0, 1fr) 1rem;
+    padding: var(--space-3) 0;
+  }
+  .departure-board time {
+    font-size: 1.0625rem;
+  }
 }
 .departure-line {
   display: inline-flex;

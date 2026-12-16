@@ -39,6 +39,10 @@ html body .home--operational .search-panel .live-submit:not(:disabled):hover {
 html body .home--operational .search-panel .live-submit:not(:disabled):active {
   background: var(--color-primary-pressed);
 }
+html body .home--operational .search-panel .live-submit:disabled {
+  background: var(--color-disabled-action);
+  color: var(--color-secondary);
+}
 html body .site-toolbar .dock {
   background: light-dark(#ffffff, #0e141b);
   border-color: light-dark(#d3dbe3, #26313d);
@@ -84,8 +88,13 @@ html body .site-toolbar .dock a:not([aria-current]):hover {
   color: var(--color-secondary);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
-.search-panel .journey-mode-picker__choices .journey-filter svg {
+.search-panel .journey-mode-picker__choices .journey-filter:has(:checked) svg {
   color: var(--filter-accent);
+}
+.search-panel
+  .journey-mode-picker__choices
+  .journey-filter:has(:checked):hover {
+  box-shadow: inset 0 0 0 1px var(--filter-accent);
 }
 .search-panel
   .journey-mode-picker__choices

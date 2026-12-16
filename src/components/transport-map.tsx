@@ -4,11 +4,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
 import { isMapNetwork } from "../maps/client-response";
-import { plannerModes } from "../journeys/contract";
-import { formatServiceMinute } from "../journeys/time";
-import { featureCollection, type MapNetwork } from "../maps/contract";
+import { demoModes, modeLabels } from "../journeys/networks";
+import { formatJourneyMinute } from "../journeys/time";
+import {
+  featureCollection,
+  type DisplayMapNetwork,
+  type PassengerMapNetwork,
+} from "../maps/contract";
 import { journeyLines, journeyRoles, legCalls } from "../maps/journey";
-import type { JourneyConnection } from "../search/types";
+import type { PlannerConnection } from "../journeys/passenger-contract";
 import type { StopId } from "../transport/model";
 import { MapCanvas } from "./map-canvas";
 import { ModeIcon, modeColor } from "./operational-journey";
@@ -17,7 +21,8 @@ const copy = messages.maps;
 const timetable = messages.operational;
 
 interface TransportMapProps {
-  readonly connection?: JourneyConnection;
+  readonly connection?: PlannerConnection;
+  readonly suppliedNetwork?: PassengerMapNetwork;
   readonly name?: (stopId: StopId) => string;
   readonly onReady?: (ready: true) => void;
   readonly journeySheet?: ReactNode;
@@ -28,14 +33,17 @@ export function TransportMap({
   name,
   onReady,
   journeySheet,
+  suppliedNetwork,
 }: TransportMapProps) {
-  const [network, setNetwork] = useState<MapNetwork>();
+  const [demoNetwork, setNetwork] = useState<DisplayMapNetwork>();
+  const network = suppliedNetwork ?? demoNetwork;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [lineCode, setLineCode] = useState("");
   const [modeFilter, setModeFilter] = useState("");
   const visibleNetwork = useMemo(() => {
-    if (!network || !modeFilter || connection) return network;
+    if (!network || !network.fictional || !modeFilter || connection)
+      return network;
     return {
       ...network,
       routes: featureCollection(
@@ -46,7 +54,7 @@ export function TransportMap({
       stops: featureCollection(
         network.stops.features.filter((stop) =>
           stop.properties.modes.includes(
-            modeFilter as (typeof plannerModes)[number],
+            modeFilter as (typeof demoModes)[number],
           ),
         ),
       ),
@@ -60,13 +68,18 @@ export function TransportMap({
     () => ({
       id: connection?.id ?? (lineCode ? "line:" + lineCode : undefined),
       lines:
-        !connection && lineCode
-          ? featureCollection(
-              network?.routes.features.filter(
-                (route) => route.properties.lineCode === lineCode,
-              ) ?? [],
-            )
-          : journeyLines(network?.stops.features ?? [], connection),
+        network && !network.fictional
+          ? network.routes
+          : !connection && lineCode
+            ? featureCollection(
+                network?.routes.features.filter(
+                  (route) => route.properties.lineCode === lineCode,
+                ) ?? [],
+              )
+            : journeyLines(
+                network?.fictional ? network.stops.features : [],
+                connection,
+              ),
       roles: journeyRoles(connection),
     }),
     [connection, lineCode, network],
@@ -88,7 +101,7 @@ export function TransportMap({
     id;
 
   useEffect(() => {
-    if (network) return;
+    if (network || connection?.fictional === false) return;
     const controller = new AbortController();
     fetch("/api/maps/network", { signal: requestSignal(controller.signal) })
       .then(async (response) => {
@@ -102,7 +115,7 @@ export function TransportMap({
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [attempt, network]);
+  }, [attempt, network, connection?.fictional]);
 
   const selectionTrigger = useRef<HTMLElement | null>(null);
   const inspectorClose = useRef<HTMLButtonElement>(null);
@@ -143,7 +156,9 @@ export function TransportMap({
     (network.omittedStops > 0 ||
       network.omittedRoutes > 0 ||
       (connection && drawing.lines.features.length < connection.legs.length));
-  const noGeometry = network?.stops.features.length === 0;
+  const noGeometry =
+    network?.stops.features.length === 0 &&
+    (network.fictional || !network.bounds);
   const lineStops = new Set(
     drawing.lines.features.flatMap(({ properties }) => properties.stopIds),
   );
@@ -157,7 +172,9 @@ export function TransportMap({
         {listedStops?.map(({ id, properties }) => (
           <li key={id}>
             {stopButton(id)}
-            <p>{properties.modes.map((mode) => timetable[mode]).join(" · ")}</p>
+            <p>
+              {properties.modes.map((mode) => modeLabels[mode]).join(" · ")}
+            </p>
           </li>
         ))}
       </ul>
@@ -171,13 +188,23 @@ export function TransportMap({
     <div className="transport-map">
       <div className="transport-map__context">
         <div>
-          <p className="transport-map__notice">{copy.schematic}</p>
-          <p className="transport-map__notice">
-            Zastávky a trasy CEDIS jsou fiktivní. Jejich poloha na mapě je pouze
-            ilustrační.
-          </p>
+          {suppliedNetwork ? (
+            <p className="transport-map__notice">
+              {connection
+                ? "Trasa podle plánovaných jízdních řádů PID."
+                : "Praha a Středočeský kraj · Trasa se zobrazí po výběru spojení."}
+            </p>
+          ) : (
+            <>
+              <p className="transport-map__notice">{copy.schematic}</p>
+              <p className="transport-map__notice">
+                Zastávky a trasy CEDIS jsou fiktivní. Jejich poloha na mapě je
+                pouze ilustrační.
+              </p>
+            </>
+          )}
         </div>
-        {!connection && (
+        {!connection && !suppliedNetwork && (
           <label className="transport-map__line">
             Druh dopravy
             <select
@@ -189,9 +216,9 @@ export function TransportMap({
               }}
             >
               <option value="">Vše</option>
-              {plannerModes.map((mode) => (
+              {demoModes.map((mode) => (
                 <option key={mode} value={mode}>
-                  {timetable[mode]}
+                  {modeLabels[mode]}
                 </option>
               ))}
             </select>
@@ -287,7 +314,7 @@ export function TransportMap({
                   {stop.properties.modes.map((mode) => (
                     <li key={mode} data-mode={modeColor(mode)}>
                       <ModeIcon mode={mode} />
-                      {timetable[mode]}
+                      {modeLabels[mode]}
                     </li>
                   ))}
                 </ul>
@@ -313,14 +340,21 @@ export function TransportMap({
       </div>
       {incomplete ? (
         <p className="transport-map__notice" role="status">
-          {copy.missing}
+          {suppliedNetwork
+            ? "Pro část spojení není k dispozici ověřený průběh trasy."
+            : copy.missing}
         </p>
       ) : null}
       <ul className="cedis-map-legend" role="list" aria-label={copy.legend}>
-        {plannerModes.map((mode) => (
+        {(connection && !connection.fictional
+          ? [...new Set(connection.legs.map(({ mode }) => mode))]
+          : suppliedNetwork
+            ? []
+            : demoModes
+        ).map((mode) => (
           <li key={mode} data-mode={modeColor(mode)}>
             <span aria-hidden="true" />
-            {timetable[mode]}
+            {modeLabels[mode]}
           </li>
         ))}
         {connection && connection.transfers.length > 0 && (
@@ -331,66 +365,71 @@ export function TransportMap({
         )}
       </ul>
 
-      <details className="cedis-map-stop-list">
-        <summary>
-          {connection
-            ? copy.journeyStops
-            : lineCode
-              ? "Zastávky linky " + lineCode
-              : copy.stops}
-        </summary>
-        <div className="disclosure-slide">
-          <div className="disclosure-clip">
-            <div className="cedis-map-stop-list__body">
-              {connection ? (
-                <ol className="cedis-map-calls">
-                  {connection.legs.map((leg) => (
-                    <li key={leg.tripId}>
-                      <h3
-                        className="cedis-map-call-line"
-                        data-mode={modeColor(leg.mode)}
-                      >
-                        <ModeIcon mode={leg.mode} />
-                        {timetable[leg.mode]} · {leg.lineCode}
-                      </h3>
-                      <ol>
-                        {legCalls(leg).map(({ stopId, arrival, departure }) => (
-                          <li className="cedis-map-call" key={stopId}>
-                            <div>
-                              {stopButton(stopId)}
-                              {drawing.roles.get(stopId) === "transfer" && (
-                                <span className="map-call-transfer">
-                                  {copy.transfer}
-                                </span>
-                              )}
-                            </div>
-                            <div className="cedis-map-call-times">
-                              {arrival != null && (
-                                <span>
-                                  {timetable.to} {formatServiceMinute(arrival)}
-                                </span>
-                              )}
-                              {departure != null && (
-                                <span>
-                                  {timetable.from}{" "}
-                                  {formatServiceMinute(departure)}
-                                </span>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                networkList
-              )}
+      {(!suppliedNetwork || connection) && (
+        <details className="cedis-map-stop-list">
+          <summary>
+            {connection
+              ? copy.journeyStops
+              : lineCode
+                ? "Zastávky linky " + lineCode
+                : copy.stops}
+          </summary>
+          <div className="disclosure-slide">
+            <div className="disclosure-clip">
+              <div className="cedis-map-stop-list__body">
+                {connection ? (
+                  <ol className="cedis-map-calls">
+                    {connection.legs.map((leg) => (
+                      <li key={leg.tripId}>
+                        <h3
+                          className="cedis-map-call-line"
+                          data-mode={modeColor(leg.mode)}
+                        >
+                          <ModeIcon mode={leg.mode} />
+                          {modeLabels[leg.mode]} · {leg.lineCode}
+                        </h3>
+                        <ol>
+                          {legCalls(leg).map(
+                            ({ stopId, arrival, departure }) => (
+                              <li className="cedis-map-call" key={stopId}>
+                                <div>
+                                  {stopButton(stopId)}
+                                  {drawing.roles.get(stopId) === "transfer" && (
+                                    <span className="map-call-transfer">
+                                      {copy.transfer}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="cedis-map-call-times">
+                                  {arrival != null && (
+                                    <span>
+                                      {timetable.to}{" "}
+                                      {formatJourneyMinute(arrival)}
+                                    </span>
+                                  )}
+                                  {departure != null && (
+                                    <span>
+                                      {timetable.from}{" "}
+                                      {formatJourneyMinute(departure)}
+                                    </span>
+                                  )}
+                                </div>
+                              </li>
+                            ),
+                          )}
+                        </ol>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  networkList
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </details>
-      {connection && network && !noGeometry && (
+        </details>
+      )}
+      {connection && network?.fictional && !noGeometry && (
         <details className="cedis-map-stop-list">
           <summary>{copy.stops}</summary>
           <div className="disclosure-slide">

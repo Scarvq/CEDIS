@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "./globals.css";
 import { AppShell } from "../components/app-shell";
+import { selectedNetwork } from "../journeys/network-server";
 import { restoreThemeScript } from "../components/theme-preference";
 import { language, messages } from "../i18n";
 
@@ -29,14 +30,18 @@ export const viewport: Viewport = {
   themeColor: "#0a1220",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   return (
     <html lang={language} suppressHydrationWarning>
       <body>
         <Script id="cedis-restore-theme" strategy="beforeInteractive">
           {restoreThemeScript}
         </Script>
-        <AppShell>{children}</AppShell>
+        <AppShell preference={await selectedNetwork()}>{children}</AppShell>
       </body>
     </html>
   );

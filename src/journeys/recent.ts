@@ -1,32 +1,36 @@
-import {
-  type JourneySearchRequest,
-  maxPlannerTransfers,
-  operatingEnd,
-  operatingStart,
-  plannerModes,
-  validServiceDate,
-  validStopId,
-} from "./contract";
+import type { PlannerQuery } from "./passenger-contract";
+import type { PlannerNetwork } from "./networks";
+import { parsePidQuery, parseQuery } from "./validate";
 
 const key = "cedis-recent-searches-v1";
 const limit = 4;
 
 export interface RecentSearch {
-  readonly query: JourneySearchRequest;
+  readonly query: PlannerQuery;
   readonly usedAt: number;
 }
 
-export function parseRecentSearches(raw: string | null): RecentSearch[] {
+export function parseRecentSearches(
+  raw: string | null,
+  network: PlannerNetwork = "demo",
+): RecentSearch[] {
   try {
     const records: unknown = JSON.parse(raw ?? "[]");
     if (!Array.isArray(records)) return [];
-    return records.filter(isRecentSearch).slice(0, limit);
+    return records
+      .filter((record): record is RecentSearch =>
+        isRecentSearch(record, network),
+      )
+      .slice(0, limit);
   } catch {
     return [];
   }
 }
 
-function isRecentSearch(record: unknown): record is RecentSearch {
+function isRecentSearch(
+  record: unknown,
+  network: PlannerNetwork,
+): record is RecentSearch {
   if (
     !record ||
     typeof record !== "object" ||
@@ -40,32 +44,29 @@ function isRecentSearch(record: unknown): record is RecentSearch {
     typeof record.query !== "object"
   )
     return false;
-  const query = record.query as Partial<JourneySearchRequest>;
-  const minute = query.departureFromMinutes ?? NaN;
-  const transfers = query.maxTransfers ?? NaN;
-  const modes = query.allowedModes;
-  return (
-    validStopId(query.fromStopId) &&
-    validStopId(query.toStopId) &&
-    query.fromStopId !== query.toStopId &&
-    validServiceDate(query.serviceDate) &&
-    Number.isInteger(minute) &&
-    minute >= operatingStart &&
-    minute <= operatingEnd &&
-    Number.isInteger(transfers) &&
-    transfers >= 0 &&
-    transfers <= maxPlannerTransfers &&
-    [5, 10, 20].some((size) => query.maxResults === size) &&
-    Array.isArray(modes) &&
-    modes.length > 0 &&
-    new Set(modes).size === modes.length &&
-    modes.every((mode) => plannerModes.includes(mode))
-  );
+  try {
+    const query =
+      network === "pid"
+        ? parsePidQuery(record.query)
+        : parseQuery(record.query);
+    return (
+      query.maxTransfers !== undefined &&
+      !!query.allowedModes &&
+      (network === "pid" || [5, 10, 20].includes(query.maxResults ?? 0))
+    );
+  } catch {
+    return false;
+  }
 }
 
-export function readRecentSearches(): RecentSearch[] {
+export function readRecentSearches(
+  network: PlannerNetwork = "demo",
+): RecentSearch[] {
   try {
-    return parseRecentSearches(localStorage.getItem(key));
+    return parseRecentSearches(
+      localStorage.getItem(network === "pid" ? key + "-pid" : key),
+      network,
+    );
   } catch {
     return [];
   }
@@ -73,7 +74,7 @@ export function readRecentSearches(): RecentSearch[] {
 
 export function addRecentSearch(
   records: readonly RecentSearch[],
-  query: JourneySearchRequest,
+  query: PlannerQuery,
   usedAt = Date.now(),
 ): RecentSearch[] {
   return [
@@ -86,9 +87,15 @@ export function addRecentSearch(
   ].slice(0, limit);
 }
 
-export function writeRecentSearches(records: readonly RecentSearch[]) {
+export function writeRecentSearches(
+  records: readonly RecentSearch[],
+  network: PlannerNetwork = "demo",
+) {
   try {
-    localStorage.setItem(key, JSON.stringify(records));
+    localStorage.setItem(
+      network === "pid" ? key + "-pid" : key,
+      JSON.stringify(records),
+    );
   } catch {
     // Search and in-session history still work when device storage is unavailable.
   }

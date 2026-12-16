@@ -9,18 +9,12 @@ import {
   useRef,
   useState,
 } from "react";
+import { modeLabels } from "../journeys/networks";
 import { messages } from "../i18n";
 import type { PlannerStop } from "../journeys/contract";
 
+import { indexStops, rankStops } from "../journeys/stop-ranking";
 const copy = messages.operational;
-
-function normalize(value: string) {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLocaleLowerCase("cs-CZ")
-    .trim();
-}
 
 export interface StopSelection {
   readonly text: string;
@@ -34,6 +28,9 @@ interface StopComboboxProps {
   readonly value: StopSelection;
   readonly disabled: boolean;
   readonly error?: string;
+  readonly reachable?: ReadonlySet<string>;
+  readonly excluded?: string;
+  readonly pending?: boolean;
   readonly onChange: (value: StopSelection) => void;
 }
 
@@ -44,6 +41,9 @@ export function StopCombobox({
   value,
   disabled,
   error,
+  reachable,
+  excluded,
+  pending,
   onChange,
 }: StopComboboxProps) {
   const listId = useId();
@@ -52,18 +52,18 @@ export function StopCombobox({
   const activeOption = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false);
   const [highlighted, setHighlighted] = useState<PlannerStop["id"]>();
+  const indexed = useMemo(() => indexStops(stops), [stops]);
   const expanded = open && !disabled;
   const query = value.stop ? "" : value.text;
-  const getOptions = useCallback(() => {
-    const words = normalize(query).split(/\s+/);
-    return stops.filter((stop) =>
-      words.every((word) => normalize(stop.name).includes(word)),
-    );
-  }, [stops, query]);
+  const getOptions = useCallback(
+    () => rankStops(indexed, query, reachable, excluded),
+    [indexed, query, reachable, excluded],
+  );
   const options = useMemo(
     () => (expanded ? getOptions() : []),
     [expanded, getOptions],
   );
+  // Reachability can reorder the open list while someone is using the arrow keys.
   const active = options.findIndex((stop) => stop.id === highlighted);
   const optionId = (index: number) => listId + "-" + index;
 
@@ -156,8 +156,10 @@ export function StopCombobox({
         )}
       </div>
       <div className="planner-stop__popup" hidden={!expanded}>
+        {expanded && pending && <p role="status">Načítám dostupné cíle…</p>}
         <ul
           ref={list}
+          aria-busy={pending}
           id={listId}
           className="planner-stop__options"
           role="listbox"
@@ -177,10 +179,20 @@ export function StopCombobox({
                 onClick={() => select(stop)}
               >
                 {stop.name}
+                {(stop.locality || stop.modes?.length) && (
+                  <small className="planner-stop__locality">
+                    {[
+                      stop.locality,
+                      stop.modes?.map((mode) => modeLabels[mode]).join(" · "),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                )}
               </li>
             ))}
         </ul>
-        {expanded && options.length === 0 && (
+        {expanded && !pending && options.length === 0 && (
           <p role="status">{copy.noStops}</p>
         )}
       </div>

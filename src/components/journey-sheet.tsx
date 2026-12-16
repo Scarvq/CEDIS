@@ -1,7 +1,7 @@
 import { useRef, useState, type PointerEvent } from "react";
-import { formatServiceMinute } from "../journeys/time";
+import { formatJourneyMinute } from "../journeys/time";
 import { messages } from "../i18n";
-import type { JourneyConnection } from "../search/types";
+import type { PlannerConnection } from "../journeys/passenger-contract";
 import type { StopId } from "../transport/model";
 import { ModeIcon, OperationalTimeline } from "./operational-journey";
 
@@ -12,7 +12,7 @@ export function JourneySheet({
   connection,
   name,
 }: {
-  connection: JourneyConnection;
+  connection: PlannerConnection;
   name: (stopId: StopId) => string;
 }) {
   const [level, setLevel] = useState<SheetLevel>("collapsed");
@@ -101,11 +101,11 @@ export function JourneySheet({
             </span>
           </div>
           <p>
-            <strong>{formatServiceMinute(connection.departure)}</strong>{" "}
+            <strong>{formatJourneyMinute(connection.departure)}</strong>{" "}
             {name(connection.fromStopId)}
           </p>
           <p>
-            <strong>{formatServiceMinute(connection.arrival)}</strong>{" "}
+            <strong>{formatJourneyMinute(connection.arrival)}</strong>{" "}
             {name(connection.toStopId)}
           </p>
         </div>

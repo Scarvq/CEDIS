@@ -1,24 +1,33 @@
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 import { messages } from "../i18n";
-import { formatServiceDate, formatServiceMinute } from "../journeys/time";
+import { formatServiceDate, formatJourneyMinute } from "../journeys/time";
 import type {
-  JourneyConnection,
-  JourneyLeg,
-  JourneyTransfer,
-} from "../search/types";
-import type { StopId, TransportMode } from "../transport/model";
+  PlannerConnection,
+  PlannerLeg,
+  PlannerTransfer,
+} from "../journeys/passenger-contract";
+import { modeLabels, type PlannerMode } from "../journeys/networks";
+import type { StopId } from "../transport/model";
 import { Icon } from "./icon";
 
 const copy = messages.operational;
-const modeIcons = { rail: "train", bus: "bus", tram: "tram" } as const;
+const modeIcons = {
+  rail: "train",
+  bus: "bus",
+  tram: "tram",
+  metro: "metro",
+  trolleybus: "trolley",
+  ferry: "ferry",
+  funicular: "funicular",
+} as const;
 
-export function ModeIcon({ mode }: { mode: TransportMode }) {
+export function ModeIcon({ mode }: { mode: PlannerMode }) {
   return <Icon name={modeIcons[mode]} />;
 }
 
-export function modeColor(mode: TransportMode) {
-  return modeIcons[mode];
+export function modeColor(mode: PlannerMode) {
+  return mode === "rail" ? "train" : mode;
 }
 
 type StopName = (stop: StopId) => string;
@@ -38,19 +47,19 @@ function transfers(count: number) {
   return count + " " + label;
 }
 
-function LineBadge({ leg }: { leg: JourneyLeg }) {
+function LineBadge({ leg }: { leg: PlannerLeg }) {
   return (
     <span className="live-line" data-mode={modeColor(leg.mode)}>
       <ModeIcon mode={leg.mode} />
       <span className="sr-only">
-        {copy[leg.mode]} · {copy.line}{" "}
+        {modeLabels[leg.mode]} · {copy.line}{" "}
       </span>
       {leg.lineCode}
     </span>
   );
 }
 
-function JourneyGraphic({ legs }: { legs: readonly JourneyLeg[] }) {
+function JourneyGraphic({ legs }: { legs: readonly PlannerLeg[] }) {
   return (
     <span className="journey-graphic" aria-hidden="true">
       <span className="route-node" />
@@ -74,7 +83,7 @@ export function ConnectionCard({
   id,
   onOpen,
 }: {
-  connection: JourneyConnection;
+  connection: PlannerConnection;
   name: StopName;
   id: string;
   href: string;
@@ -89,6 +98,19 @@ export function ConnectionCard({
     toStopId,
     legs,
   } = connection;
+  const firstLeg = connection.fictional ? undefined : connection.legs[0];
+  const boardingInfo = [
+    firstLeg?.headsign && "Směr " + firstLeg.headsign,
+    firstLeg?.boarding.platform && "nástupiště " + firstLeg.boarding.platform,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const walkingMinutes = connection.fictional
+    ? 0
+    : connection.transfers.reduce(
+        (total, change) => total + (change.walkingMinutes ?? 0),
+        0,
+      );
   return (
     <Link
       href={href}
@@ -99,8 +121,8 @@ export function ConnectionCard({
     >
       <span className="journey-card__header">
         <strong className="journey-times">
-          {formatServiceMinute(departure)} <span aria-hidden="true">→</span>{" "}
-          {formatServiceMinute(arrival)}
+          {formatJourneyMinute(departure)} <span aria-hidden="true">→</span>{" "}
+          {formatJourneyMinute(arrival)}
         </strong>
         <span>{duration(durationMinutes)}</span>
       </span>
@@ -114,9 +136,15 @@ export function ConnectionCard({
         {legs.map((leg) => (
           <LineBadge key={leg.tripId} leg={leg} />
         ))}
+        {boardingInfo && (
+          <span className="pid-journey-meta">{boardingInfo}</span>
+        )}
       </span>
       <span className="journey-card__footer">
-        <span>{transfers(transferCount)}</span>
+        <span>
+          {transfers(transferCount)}
+          {walkingMinutes > 0 && " · pěšky " + duration(walkingMinutes)}
+        </span>
         <Icon name="right" />
       </span>
       <span className="sr-only">{copy.showDetail}</span>
@@ -145,12 +173,12 @@ function Call({
       <span className="live-call__times">
         {arrival != null && (
           <span>
-            {copy.to} <strong>{formatServiceMinute(arrival)}</strong>
+            {copy.to} <strong>{formatJourneyMinute(arrival)}</strong>
           </span>
         )}
         {departure != null && (
           <span>
-            {copy.from} <strong>{formatServiceMinute(departure)}</strong>
+            {copy.from} <strong>{formatJourneyMinute(departure)}</strong>
           </span>
         )}
       </span>
@@ -177,14 +205,14 @@ function LegEndpoint({
   boarding?: boolean;
   children?: ReactNode;
 }) {
-  const time = formatServiceMinute(minute);
+  const time = formatJourneyMinute(minute);
   return (
     <div
       className="journey-story__endpoint"
       data-event={boarding ? "departure" : "arrival"}
     >
       <div className="journey-story__time">
-        <time dateTime={time}>{time}</time>
+        <time dateTime={time.slice(0, 5)}>{time}</time>
         <span>{boarding ? copy.from : copy.to}</span>
       </div>
       <div className="journey-story__stop">
@@ -195,12 +223,22 @@ function LegEndpoint({
   );
 }
 
-function JourneyLegStory({
+function platformInfo(
+  endpoint: PlannerLeg["boarding"] | PlannerLeg["alighting"],
+) {
+  const platform = "platform" in endpoint ? endpoint.platform : undefined;
+  const onRequest = "requestStop" in endpoint && endpoint.requestStop;
+  return [platform && "Nástupiště " + platform, onRequest && "Na znamení"]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function PlannerLegStory({
   leg,
   name,
   calls,
 }: {
-  leg: JourneyLeg;
+  leg: PlannerLeg;
   name: StopName;
   calls: readonly ReactNode[];
 }) {
@@ -213,8 +251,15 @@ function JourneyLegStory({
       >
         <div className="live-leg__label">
           <LineBadge leg={leg} />
-          <span aria-hidden="true">{copy[leg.mode]}</span>
+          <span>
+            {"headsign" in leg && leg.headsign
+              ? "Směr " + leg.headsign
+              : modeLabels[leg.mode]}
+          </span>
         </div>
+        {platformInfo(leg.boarding) && (
+          <p className="pid-platform">{platformInfo(leg.boarding)}</p>
+        )}
       </LegEndpoint>
       {calls.length > 0 && (
         <div className="journey-story__intermediate">
@@ -224,7 +269,11 @@ function JourneyLegStory({
       <LegEndpoint
         stop={name(leg.alighting.stopId)}
         minute={leg.alighting.arrival}
-      />
+      >
+        {platformInfo(leg.alighting) && (
+          <p className="pid-platform">{platformInfo(leg.alighting)}</p>
+        )}
+      </LegEndpoint>
     </li>
   );
 }
@@ -234,26 +283,40 @@ function Transfer({
   name,
   story,
 }: {
-  change: JourneyTransfer;
+  change: PlannerTransfer;
   name: StopName;
   story: boolean;
 }) {
+  const walk = "walkingMinutes" in change ? change.walkingMinutes : undefined;
+  const arrivalStop = name(change.stopId);
+  const boardingStop =
+    "boardingStopId" in change ? name(change.boardingStopId) : arrivalStop;
+  const stops =
+    arrivalStop === boardingStop
+      ? arrivalStop
+      : arrivalStop + " → " + boardingStop;
   if (story) {
-    const next = formatServiceMinute(change.departure);
+    const next = formatJourneyMinute(change.departure);
     return (
       <li className="journey-story__transfer">
         <h3>
-          <span>Přestup</span> {name(change.stopId)}
+          <span>Přestup</span> {stops}
         </h3>
         <div className="journey-story__transfer-times">
+          {walk ? (
+            <p>
+              <strong>Pěší přesun · {duration(walk)}</strong>
+            </p>
+          ) : (
+            <p>
+              <strong>{duration(change.waitMinutes)}</strong> čekání
+            </p>
+          )}
           <p>
-            <strong>{duration(change.waitMinutes)}</strong> čekání
-          </p>
-          <p>
-            Další odjezd <time dateTime={next}>{next}</time>
+            Další odjezd <time dateTime={next.slice(0, 5)}>{next}</time>
           </p>
         </div>
-        {change.minimumMinutes > 0 && (
+        {change.minimumMinutes > 0 && change.minimumMinutes !== walk && (
           <p className="journey-story__minimum">
             {copy.minimum} {duration(change.minimumMinutes)}
           </p>
@@ -265,14 +328,15 @@ function Transfer({
     <li className="live-transfer">
       <Icon name="clock" />
       <div>
-        <strong>Přestup · {name(change.stopId)}</strong>
+        <strong>Přestup · {stops}</strong>
         <p className="transfer-times">
-          {copy.to} <b>{formatServiceMinute(change.arrival)}</b>
+          {copy.to} <b>{formatJourneyMinute(change.arrival)}</b>
           {" · "}
-          {copy.from} <b>{formatServiceMinute(change.departure)}</b>
+          {copy.from} <b>{formatJourneyMinute(change.departure)}</b>
         </p>
         <p>
-          {copy.wait} <b>{duration(change.waitMinutes)}</b>
+          {walk ? "Pěší přesun" : copy.wait}{" "}
+          <b>{duration(walk ?? change.waitMinutes)}</b>
         </p>
         <p>
           {copy.minimum} <b>{duration(change.minimumMinutes)}</b>
@@ -285,7 +349,7 @@ function Transfer({
 export function JourneySummary({
   connection,
 }: {
-  connection: JourneyConnection;
+  connection: PlannerConnection;
 }) {
   return (
     <div className="journey-summary">
@@ -295,16 +359,16 @@ export function JourneySummary({
       <p className="journey-times">
         <time
           aria-label={
-            copy.from + " " + formatServiceMinute(connection.departure)
+            copy.from + " " + formatJourneyMinute(connection.departure)
           }
         >
-          {formatServiceMinute(connection.departure)}
+          {formatJourneyMinute(connection.departure)}
         </time>
         <span aria-hidden="true"> → </span>
         <time
-          aria-label={copy.to + " " + formatServiceMinute(connection.arrival)}
+          aria-label={copy.to + " " + formatJourneyMinute(connection.arrival)}
         >
-          {formatServiceMinute(connection.arrival)}
+          {formatJourneyMinute(connection.arrival)}
         </time>
       </p>
       <p>
@@ -327,7 +391,7 @@ export function OperationalTimeline({
   name,
   story = false,
 }: {
-  connection: JourneyConnection;
+  connection: PlannerConnection;
   name: StopName;
   story?: boolean;
 }) {
@@ -348,7 +412,7 @@ export function OperationalTimeline({
           />
         ));
         const step = story ? (
-          <JourneyLegStory
+          <PlannerLegStory
             key={leg.tripId}
             leg={leg}
             name={name}
@@ -362,7 +426,7 @@ export function OperationalTimeline({
           >
             <div className="live-leg__label">
               <LineBadge leg={leg} />
-              <span>{copy[leg.mode]}</span>
+              <span>{modeLabels[leg.mode]}</span>
             </div>
             <ol className="live-leg__calls">
               <Call

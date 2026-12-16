@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type StatementSync,
+} from "node:sqlite";
 import type {
   CalendarId,
   IsoWeekday,
@@ -159,7 +163,10 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     this.allowedModes = allowedModes;
 
     this.manifest = JSON.parse(
-      readFileSync(join(directory, "manifest.json"), "utf8"),
+      readFileSync(
+        /* turbopackIgnore: true */ join(directory, "manifest.json"),
+        "utf8",
+      ),
     ) as GtfsManifest;
     if (
       this.manifest.version !== snapshotVersion ||
@@ -178,9 +185,12 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
           expectedProvider,
       );
     }
-    this.db = new DatabaseSync(join(directory, "network.sqlite"), {
-      readOnly: true,
-    });
+    this.db = new DatabaseSync(
+      /* turbopackIgnore: true */ join(directory, "network.sqlite"),
+      {
+        readOnly: true,
+      },
+    );
   }
 
   close() {
@@ -366,13 +376,13 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     return alias + ".mode IN (" + modes.join(",") + ")";
   }
 
+  private includeTripStatement?: StatementSync;
   protected includeTrip(id: string) {
-    return !!this.db
-      .prepare(
-        "SELECT 1 FROM trips t JOIN routes r ON r.id=t.route WHERE t.id=? AND " +
-          this.routeFilter("r"),
-      )
-      .get(id);
+    this.includeTripStatement ??= this.db.prepare(
+      "SELECT 1 FROM trips t JOIN routes r ON r.id=t.route WHERE t.id=? AND " +
+        this.routeFilter("r"),
+    );
+    return !!this.includeTripStatement.get(id);
   }
 
   async getRoutes() {
@@ -442,7 +452,23 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     };
   }
 
-  private tripsOn(
+  private readonly serviceDays = new Map<string, readonly string[]>();
+  protected servicesOn(date: string) {
+    let services = this.serviceDays.get(date);
+    if (!services) {
+      services = (
+        this.db
+          .prepare(`SELECT s.id FROM services s WHERE ${activeOnDate}`)
+          .all(serviceDayParameters(date)) as unknown as { id: string }[]
+      ).map((row) => row.id);
+      this.serviceDays.set(date, services);
+      if (this.serviceDays.size > 16)
+        this.serviceDays.delete(this.serviceDays.keys().next().value!);
+    }
+    return services;
+  }
+
+  protected tripsOn(
     serviceDate: string,
     route?: string,
     window?: {
@@ -451,6 +477,7 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
       modes?: readonly NetworkMode[];
       includeDriverCoordination?: boolean;
       boardAt?: readonly string[];
+      tripIds?: readonly string[];
     },
   ) {
     if (!validServiceDate(serviceDate))
@@ -458,31 +485,34 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     const trips: (NetworkTrip & { stopTimes: NetworkStopTime[] })[] = [];
     const tripSource = window
       ? `WITH eligible AS MATERIALIZED (
-          SELECT t.* FROM trips t JOIN services s ON s.id=t.service JOIN routes r ON r.id=t.route
-          WHERE ${activeOnDate} AND ${this.routeFilter("r")}
+          SELECT t.* FROM trips t JOIN routes r ON r.id=t.route
+          WHERE t.service IN (SELECT value FROM json_each($services)) AND ${this.routeFilter("r")}
             ${window.modes?.length ? "AND r.mode IN (SELECT value FROM json_each($modes))" : ""}
-            AND EXISTS (
-              SELECT 1 FROM calls b WHERE b.trip=t.id
+            AND ${window.tripIds ? "t.id IN (SELECT value FROM json_each($tripIds)) AND " : ""}${window.boardAt ? "t.id IN" : "EXISTS"} (
+              SELECT ${window.boardAt ? "b.trip" : "1"} FROM calls b WHERE
+                ${window.boardAt ? "b.stop IN (SELECT value FROM json_each($boardAt))" : "b.trip=t.id"}
                 AND ${window.includeDriverCoordination ? "b.pickup IN (0, 3)" : "b.pickup=0"}
                 AND b.departure BETWEEN $start AND $end
-                ${window.boardAt ? "AND b.stop IN (SELECT value FROM json_each($boardAt))" : ""}
             )
         )`
       : "";
     const tripCalls = this.db.prepare(`
       ${tripSource}
       SELECT t.*, c.trip, c.sequence, c.stop, c.arrival, c.departure, c.pickup, c.dropoff, c.distance
-      FROM ${window ? "eligible t" : "trips t JOIN services s ON s.id = t.service JOIN routes r ON r.id = t.route"}
+      FROM ${window ? "eligible t" : "trips t JOIN routes r ON r.id = t.route"}
       JOIN calls c ON c.trip = t.id
-      ${window ? "" : "WHERE " + activeOnDate + " AND " + this.routeFilter("r") + (route === undefined ? "" : " AND t.route = $route")}
+      ${window ? "" : "WHERE " + "t.service IN (SELECT value FROM json_each($services))" + " AND " + this.routeFilter("r") + (route === undefined ? "" : " AND t.route = $route")}
       ORDER BY t.id, c.sequence
     `);
-    const parameters = serviceDayParameters(serviceDate);
+    const parameters = {
+      $services: JSON.stringify(this.servicesOn(serviceDate)),
+    };
     let current: (typeof trips)[number] | undefined;
     for (const raw of tripCalls.iterate({
       ...parameters,
       ...(route === undefined ? {} : { $route: route }),
       ...(window ? { $start: window.start, $end: window.end } : {}),
+      ...(window?.tripIds ? { $tripIds: JSON.stringify(window.tripIds) } : {}),
       ...(window?.boardAt ? { $boardAt: JSON.stringify(window.boardAt) } : {}),
       ...(window?.modes?.length
         ? { $modes: JSON.stringify(window.modes) }
@@ -513,6 +543,98 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
       current.stopTimes.push(this.call(row));
     }
     return trips;
+  }
+
+  private maximumTripSpans?: readonly { mode: NetworkMode; maximum: number }[];
+  getMaximumTripSpan(modes?: readonly NetworkMode[]) {
+    this.maximumTripSpans ??= this.db
+      .prepare(
+        `SELECT mode,max(span) AS maximum FROM (
+      SELECT r.mode,max(coalesce(c.arrival,c.departure))-min(coalesce(c.departure,c.arrival)) AS span
+      FROM calls c CROSS JOIN trips t ON t.id=c.trip CROSS JOIN routes r ON r.id=t.route GROUP BY c.trip
+    ) GROUP BY mode`,
+      )
+      .all() as unknown as { mode: NetworkMode; maximum: number }[];
+    return Math.max(
+      0,
+      ...this.maximumTripSpans
+        .filter(
+          (row) => (modes ?? this.allowedModes)?.includes(row.mode) ?? true,
+        )
+        .map((row) => row.maximum),
+    );
+  }
+
+  getReachabilityRouteStops() {
+    const rows = this.db
+      .prepare(
+        `WITH eligible AS MATERIALIZED (SELECT t.id,t.route FROM trips t JOIN routes r ON r.id=t.route WHERE ${this.routeFilter("r")}) SELECT DISTINCT t.route,c.stop FROM eligible t CROSS JOIN calls c ON c.trip=t.id`,
+      )
+      .all() as unknown as { route: string; stop: string }[];
+    return rows.map(
+      ({ stop, route }) =>
+        [this.scoped("route", route), this.scoped("stop", stop)] as const,
+    );
+  }
+
+  private reachabilityServices?: ReadonlyMap<string, readonly RouteId[]>;
+  getReachabilityRoutesOn(serviceDate: string) {
+    if (!validServiceDate(serviceDate)) throw new Error("Invalid service date");
+    if (!this.reachabilityServices) {
+      const byService = new Map<string, RouteId[]>();
+      const rows = this.db
+        .prepare(
+          `SELECT DISTINCT t.service,t.route FROM trips t JOIN routes r ON r.id=t.route WHERE ${this.routeFilter("r")}`,
+        )
+        .iterate() as Iterable<{ service: string; route: string }>;
+      for (const { service, route } of rows) {
+        const routes = byService.get(service);
+        const id = this.scoped("route", route);
+        if (routes) routes.push(id);
+        else byService.set(service, [id]);
+      }
+      this.reachabilityServices = byService;
+    }
+    const active = new Set<RouteId>();
+    for (const service of this.servicesOn(serviceDate))
+      for (const route of this.reachabilityServices.get(service) ?? [])
+        active.add(route);
+    return active;
+  }
+
+  getFirstBoardingSecond(
+    serviceDate: string,
+    start: number,
+    end: number,
+    stops: readonly StopId[],
+    modes?: readonly NetworkMode[],
+  ) {
+    if (
+      !validServiceDate(serviceDate) ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end < start
+    )
+      throw new Error("Invalid boarding window");
+    const poles = stops.flatMap((id) => this.external("stop", id) ?? []);
+    const row = this.db
+      .prepare(
+        `SELECT min(c.departure) AS departure
+      FROM calls c CROSS JOIN trips t ON t.id=c.trip CROSS JOIN routes r ON r.id=t.route
+      WHERE c.stop IN (SELECT value FROM json_each($stops)) AND c.departure BETWEEN $start AND $end
+      AND c.pickup IN (0,3) AND t.service IN (SELECT value FROM json_each($services)) AND ${this.routeFilter("r")}
+      ${modes?.length ? "AND r.mode IN (SELECT value FROM json_each($modes))" : ""}
+    `,
+      )
+      .get({
+        $stops: JSON.stringify(poles),
+        $start: start,
+        $end: end,
+        $services: JSON.stringify(this.servicesOn(serviceDate)),
+        ...(modes?.length ? { $modes: JSON.stringify(modes) } : {}),
+      }) as { departure: number | null };
+    return row.departure ?? undefined;
   }
 
   async getTrips(serviceDate: string) {
@@ -575,7 +697,9 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     fromSeconds: number,
     limit: number,
     regularOnly: boolean,
-  ): NetworkDeparture[] {
+    includeDriverCoordination = false,
+    requireOnwardStop = false,
+  ): (NetworkDeparture & { headsign?: string })[] {
     if (!validServiceDate(serviceDate))
       throw new Error("Expected a valid service date in YYYY-MM-DD format");
     if (
@@ -588,9 +712,15 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
     }
     const stop = this.external("stop", stopId);
     if (stop === undefined) return [];
+    const pickup = includeDriverCoordination
+      ? "c.pickup IN (0, 3)"
+      : regularOnly
+        ? "c.pickup = 0"
+        : "c.pickup != 1";
     const statement = this.db.prepare(`
-      SELECT c.*, t.route FROM calls c JOIN trips t ON t.id = c.trip JOIN services s ON s.id = t.service JOIN routes r ON r.id=t.route
-      WHERE c.stop = $stop AND c.departure >= $seconds AND ${regularOnly ? "c.pickup = 0" : "c.pickup != 1"} AND ${activeOnDate} AND ${this.routeFilter("r")}
+      SELECT c.*, t.route, t.headsign FROM calls c JOIN trips t ON t.id = c.trip JOIN services s ON s.id = t.service JOIN routes r ON r.id=t.route
+      WHERE c.stop = $stop AND c.departure >= $seconds AND ${pickup} AND ${activeOnDate} AND ${this.routeFilter("r")}
+      ${requireOnwardStop ? "AND EXISTS (SELECT 1 FROM calls onward WHERE onward.trip = c.trip AND onward.sequence > c.sequence AND onward.dropoff IN (0, 3))" : ""}
       ORDER BY c.departure, c.trip, c.sequence LIMIT $limit
     `);
     return (
@@ -599,13 +729,18 @@ export class StaticNetworkProvider implements ITransportDataProvider<NetworkReco
         $stop: stop,
         $seconds: fromSeconds,
         $limit: limit,
-      }) as unknown as (CallRow & { route: string; departure: number })[]
+      }) as unknown as (CallRow & {
+        route: string;
+        departure: number;
+        headsign: string | null;
+      })[]
     ).map((row) => ({
       ...this.call(row),
       routeId: this.scoped("route", row.route),
       serviceDate,
       departure: row.departure / 60,
       departureSeconds: row.departure,
+      ...(includeDriverCoordination && { headsign: row.headsign ?? undefined }),
     }));
   }
 

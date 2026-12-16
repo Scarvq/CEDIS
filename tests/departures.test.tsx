@@ -1,6 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import DeparturesPage from "../src/app/odjezdy/page";
+
+vi.mock("../src/journeys/network-server", () => ({
+  selectedNetwork: async () => "demo",
+}));
+vi.mock("../src/components/pid-departures", () => ({
+  PidDepartures: () => null,
+}));
 
 it("shows scheduled fictional departures from the selected stop", async () => {
   render(

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ServiceDate, StopId } from "../../transport/model";
@@ -157,6 +158,7 @@ export interface SerializedWalkingGraph {
 }
 
 export interface PrecomputedPidWalkingGraph {
+  readonly digest?: string;
   readonly validFrom: ServiceDate;
   readonly validThrough: ServiceDate;
   readonly index: WalkingIndex;
@@ -213,14 +215,17 @@ export async function readPrecomputedPidWalkingGraphs(
   for (const id of snapshotIds) {
     if (!/^[\w-]+$/.test(id)) throw new Error("Invalid PID snapshot ID");
     try {
-      const file = await readFile(join(directory, id + ".json"), "utf8");
-      graphs.set(
-        id,
-        indexPrecomputedWalkingGraph(
+      const file = await readFile(
+        /* turbopackIgnore: true */ join(directory, id + ".json"),
+        "utf8",
+      );
+      graphs.set(id, {
+        ...indexPrecomputedWalkingGraph(
           JSON.parse(file) as SerializedWalkingGraph,
           id,
         ),
-      );
+        digest: createHash("sha256").update(file).digest("hex"),
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }

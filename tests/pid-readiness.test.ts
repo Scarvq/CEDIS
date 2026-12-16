@@ -799,6 +799,125 @@ describe("pinned PID service and civil catalog versions", () => {
   const a = { id: "101", name: "Start" };
   const b = { id: "102", name: "Původní název" };
   const c = { id: "103", name: "Konec" };
+  it("returns five distinct chronological departures and resumes after the last result", async () => {
+    const trips = Array.from({ length: 7 }, (_, index) =>
+      schedule(
+        "batch-" + index,
+        "tram",
+        [
+          ["101", 32400 + index * 480],
+          ["103", 32700 + index * 480],
+        ],
+        older,
+      ),
+    );
+    const router = await createPidPreviewRouter([
+      version(older, [a, b, c], trips),
+    ]);
+    const query = {
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "09:00",
+      horizonMinutes: 120,
+      maxTransfers: 0,
+    } as const;
+    const batch = await router.searchBatch(query);
+    expect(batch.map((row) => row.legs[0].trip.id)).toEqual(
+      trips.slice(0, 5).map((row) => row.trip.id),
+    );
+    const later = await router.searchBatch({
+      ...query,
+      startEpoch: batch[4].legs[0].departure + 1,
+    });
+    expect(later.map((row) => row.legs[0].trip.id)).toEqual(
+      trips.slice(5).map((row) => row.trip.id),
+    );
+  });
+
+  it("retains a valid three-transfer itinerary through the backward timetable check", async () => {
+    const d = { id: "104", name: "Druhá změna" };
+    const e = { id: "105", name: "Třetí změna" };
+    const trips = [a, b, d, e].map((stop, index) =>
+      schedule(
+        "leg-" + index,
+        "tram",
+        [
+          [stop.id, 32400 + index * 600],
+          [[b, d, e, c][index].id, 32700 + index * 600],
+        ],
+        older,
+      ),
+    );
+    const router = await createPidPreviewRouter([
+      version(older, [a, b, c, d, e], trips),
+    ]);
+    const query = {
+      from: placeId("101"),
+      to: placeId("103"),
+      civilDate: older,
+      time: "09:00",
+      horizonMinutes: 120,
+      maxTransfers: 3,
+    } as const;
+    expect(
+      (await router.search(query))?.legs.map((leg) => leg.trip.id),
+    ).toEqual(trips.map((row) => row.trip.id));
+    expect(await router.search({ ...query, maxTransfers: 2 })).toBeUndefined();
+  });
+
+  it("keeps next-day and third-day departures inside a rolling 72-hour boundary", async () => {
+    const days = [
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+    ] as ServiceDate[];
+    for (const target of ["2026-12-08", "2026-12-09"] as ServiceDate[]) {
+      const router = await createPidPreviewRouter(
+        days.map((day) =>
+          version(
+            day,
+            [a, b, c],
+            day === target
+              ? [
+                  schedule(
+                    "future",
+                    "tram",
+                    [
+                      ["101", 34200],
+                      ["103", 34800],
+                    ],
+                    day,
+                  ),
+                ]
+              : [],
+          ),
+        ),
+      );
+      const result = await router.search({
+        from: placeId("101"),
+        to: placeId("103"),
+        civilDate: "2026-12-07",
+        time: "09:00",
+        horizonMinutes: 4320,
+        maxTransfers: 0,
+      });
+      expect(result?.legs[0].departure).toBe(pragueInstant(target, "09:30"));
+      expect(
+        await router.search({
+          from: placeId("101"),
+          to: placeId("103"),
+          civilDate: "2026-12-07",
+          time: "09:00",
+          horizonMinutes: 4320,
+          boardingEndEpoch: pragueInstant("2026-12-07", "11:00"),
+          maxTransfers: 0,
+        }),
+      ).toBeUndefined();
+    }
+  });
   const late = schedule(
     "overnight",
     "tram",

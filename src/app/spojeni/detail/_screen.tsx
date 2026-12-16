@@ -22,6 +22,7 @@ export async function ConnectionScreen({
         stops={result.stops}
         query={result.query}
         map={map}
+        network={"network" in result ? result.network : undefined}
       />
     );
   }
@@ -36,7 +37,7 @@ export async function ConnectionScreen({
         {result.status === "invalid"
           ? "Odkaz na spojení je neúplný nebo neplatný."
           : result.status === "expired"
-            ? "Toto spojení už není v dostupných demonstračních jízdních řádech."
+            ? "Toto spojení už není v dostupných jízdních řádech."
             : "Spojení se teď nepodařilo načíst. Zkuste to znovu za chvíli."}
       </p>
       <Link

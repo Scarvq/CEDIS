@@ -28,10 +28,12 @@ const tabs = [
 
 export function SiteNavigation() {
   const pathname = usePathname();
+  const tripDetail = pathname === "/odjezdy/detail";
   const connectionPage =
     pathname === "/spojeni/detail" || pathname === "/spojeni/detail/mapa";
   if (
     !connectionPage &&
+    !tripDetail &&
     pathname !== "/" &&
     pathname !== "/ulozene" &&
     pathname !== "/osobni" &&
@@ -74,7 +76,8 @@ export function SiteNavigation() {
               aria-current={
                 pathname === href
                   ? "page"
-                  : connectionPage && href === "/"
+                  : (connectionPage && href === "/") ||
+                      (tripDetail && href === "/odjezdy")
                     ? "location"
                     : undefined
               }

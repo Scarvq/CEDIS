@@ -163,7 +163,7 @@ export function parsePidStopCatalog(
   return { source, places };
 }
 
-export async function readPidStopCatalog(path: string, metadataPath: string) {
+export async function verifiedCatalogBytes(path: string, metadataPath: string) {
   const [buf, metadata] = await Promise.all([
     readFile(path),
     readFile(metadataPath, "utf8"),
@@ -178,5 +178,9 @@ export async function readPidStopCatalog(path: string, metadataPath: string) {
       "PID stop catalog does not match its saved source metadata",
     );
   }
+  return { buf, source };
+}
+export async function readPidStopCatalog(path: string, metadataPath: string) {
+  const { buf, source } = await verifiedCatalogBytes(path, metadataPath);
   return parsePidStopCatalog(JSON.parse(buf.toString("utf8")), source);
 }

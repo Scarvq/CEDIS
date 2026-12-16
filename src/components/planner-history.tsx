@@ -1,12 +1,15 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import type { StopCatalog } from "../journeys/contract";
-import type { JourneyConnection } from "../search/types";
+import type {
+  PlannerCatalog,
+  PlannerConnection,
+} from "../journeys/passenger-contract";
 
 interface SearchSnapshot {
-  catalog: StopCatalog;
-  connections: readonly JourneyConnection[];
+  continuation?: string;
+  catalog: PlannerCatalog;
+  connections: readonly PlannerConnection[];
 }
 
 function createPlannerHistory() {

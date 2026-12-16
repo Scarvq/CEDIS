@@ -5,8 +5,12 @@ import {
   journeyHref,
   journeyMapPath,
 } from "../journeys/route-state";
-import type { JourneySearchRequest, PlannerStop } from "../journeys/contract";
-import type { JourneyConnection } from "../search/types";
+import type { PlannerStop } from "../journeys/contract";
+import type {
+  PlannerConnection,
+  PlannerQuery,
+} from "../journeys/passenger-contract";
+import type { PassengerMapNetwork } from "../maps/contract";
 import type { StopId } from "../transport/model";
 import { Icon } from "./icon";
 import { ResultsBackLink } from "./results-back-link";
@@ -14,9 +18,10 @@ import { JourneyMapContent } from "./journey-map-content";
 import { JourneySummary, OperationalTimeline } from "./operational-journey";
 
 interface ConnectionDetailsProps {
-  readonly connection: JourneyConnection;
+  readonly connection: PlannerConnection;
+  readonly network?: PassengerMapNetwork;
   readonly stops: readonly PlannerStop[];
-  readonly query: JourneySearchRequest;
+  readonly query: PlannerQuery;
   readonly map?: boolean;
 }
 
@@ -25,6 +30,7 @@ export function ConnectionDetails({
   stops,
   query,
   map = false,
+  network,
 }: ConnectionDetailsProps) {
   const names = new Map(stops.map(({ id, name }) => [id, name]));
   const name = (id: StopId) => names.get(id) ?? id;
@@ -57,12 +63,19 @@ export function ConnectionDetails({
           <h1 id="hlavni-obsah" tabIndex={-1}>
             {title}
           </h1>
+          {!connection.fictional && (
+            <span className="network-beta">PID BETA</span>
+          )}
         </div>
         <p className="connection-page__endpoints">{endpoints}</p>
       </header>
       {map ? (
         <div className="live-detail--map">
-          <JourneyMapContent connection={connection} stops={stops} />
+          <JourneyMapContent
+            connection={connection}
+            stops={stops}
+            network={network}
+          />
         </div>
       ) : (
         <div className="connection-page__layout">
@@ -73,7 +86,9 @@ export function ConnectionDetails({
             <div className="connection-page__summary-content">
               <JourneySummary connection={connection} />
               <p className="connection-page__delay">
-                Zpoždění není k dispozici
+                {connection.fictional
+                  ? "Zpoždění není k dispozici"
+                  : "Plánovaný jízdní řád PID"}
               </p>
             </div>
             <Link
@@ -105,6 +120,7 @@ export function ConnectionDetails({
               <JourneyMapContent
                 connection={connection}
                 stops={stops}
+                network={network}
                 preview
               />
             </div>

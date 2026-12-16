@@ -1,9 +1,14 @@
 import type { ServiceDate, StopId } from "../../transport/model";
-import type { NetworkStopTime, StopGroupId } from "../../transport/network";
+import type {
+  NetworkStopTime,
+  NetworkMode,
+  StopGroupId,
+} from "../../transport/network";
 import { validServiceDate } from "../schema.ts";
 import { metres, type PidNormalization } from "./normalize.ts";
 import {
   searchPassengerTimetable,
+  type PassengerJourney,
   type PassengerQuery,
   type PassengerSearchTimetable,
 } from "./passenger-routing.ts";
@@ -14,12 +19,10 @@ import {
   pragueInstant,
   serviceWindows,
 } from "./service-time.ts";
-import {
-  createTransferIndex,
-  type TransferEndpoint,
-  type TransferIndex,
-} from "./transfers.ts";
+import { createTransferIndex, type TransferEndpoint } from "./transfers.ts";
 import { buildWalkingLinks, type StreetEvidence } from "./walking.ts";
+import type { PidPassengerProvider } from "./PidPassengerProvider.ts";
+import { narrowWindow } from "./indexed-window.ts";
 import type { PrecomputedPidWalkingGraph } from "./walking-graph.ts";
 
 type OpenVersion = Awaited<
@@ -38,7 +41,10 @@ export type PreviewVersion = Pick<
     | "getMaximumServiceSecond"
     | "getTripsInServiceWindow"
     | "resolveStop"
-  >;
+  > &
+    Partial<
+      Pick<PidPassengerProvider, "searchTable" | "activeTrips" | "indexedTrips">
+    >;
 };
 
 export interface PidVersionedStop {
@@ -201,7 +207,9 @@ export async function createPidPreviewRouter(
   );
   type Context = (typeof contexts)[number];
 
-  const scopedIndexes = new Map<string, Map<string, TransferIndex>>();
+  type Index = ReturnType<typeof createTransferIndex>;
+  const scopedIndexes = new Map<string, Map<string, Index>>();
+  const precomputed = new Map<string, Index>();
   function transfersOn(firstCivil: ServiceDate, lastCivil: ServiceDate) {
     const key = firstCivil + "/" + lastCivil;
     const existing = scopedIndexes.get(key);
@@ -227,10 +235,13 @@ export async function createPidPreviewRouter(
                 scopedStreet,
                 first,
               );
-        return [
-          row.id,
-          createTransferIndex(row.normalization, row.rules, walking),
-        ] as const;
+        let index =
+          walking === graph?.index ? precomputed.get(row.id) : undefined;
+        if (!index) {
+          index = createTransferIndex(row.normalization, row.rules, walking);
+          if (walking === graph?.index) precomputed.set(row.id, index);
+        }
+        return [row.id, index] as const;
       }),
     );
     if (scopedIndexes.size === 4)
@@ -239,16 +250,89 @@ export async function createPidPreviewRouter(
     return indexes;
   }
 
-  async function search(query: PassengerQuery) {
+  // Share aligned, immutable timetable projections across searches and pages.
+  // Use a call-count budget because a dense Prague projection is much larger
+  // than a direct query at a rural stop.
+  const projections = new Map<
+    string,
+    { trips: readonly ScheduledTrip["trip"][]; calls: number }
+  >();
+  const callBudget = 220_000;
+  let retainedCalls = 0;
+  async function tripsFor(
+    context: Context,
+    window: ReturnType<typeof serviceWindows>[number],
+    modes: readonly NetworkMode[] | undefined,
+    boardAt: readonly StopId[] | undefined,
+  ) {
+    const bucket = 10 * 60;
+    const start = Math.floor(window.start / bucket) * bucket;
+    const end = Math.min(maximum, Math.ceil(window.end / bucket) * bucket);
+    const key = JSON.stringify([
+      context.id,
+      window.serviceDate,
+      start,
+      end,
+      modes?.slice().sort(),
+      boardAt?.slice().sort(),
+    ]);
+    let cached = projections.get(key);
+    if (!cached) {
+      const trips = await context.provider.getTripsInServiceWindow(
+        window.serviceDate,
+        start,
+        end,
+        modes,
+        { includeDriverCoordination: true, boardAt },
+      );
+      cached = {
+        trips,
+        calls: trips.reduce((sum, trip) => sum + trip.stopTimes.length, 0),
+      };
+    }
+    const stored = projections.get(key);
+    if (stored) {
+      projections.delete(key);
+      projections.set(key, stored);
+      cached = stored;
+    } else if (cached.calls <= callBudget) {
+      projections.set(key, cached);
+      retainedCalls += cached.calls;
+      while (retainedCalls > callBudget || projections.size > 12) {
+        const oldest = projections.keys().next().value!;
+        retainedCalls -= projections.get(oldest)!.calls;
+        projections.delete(oldest);
+      }
+    }
+    if (window.start === start && window.end === end) return cached.trips;
+    const origin = boardAt && new Set(boardAt);
+    return cached.trips.filter((trip) =>
+      trip.stopTimes.some(
+        (call) =>
+          (call.pickup === "regular" || call.pickup === "coordinate") &&
+          call.departureSeconds !== null &&
+          call.departureSeconds >= window.start &&
+          call.departureSeconds <= window.end &&
+          (!origin || origin.has(call.stopId)),
+      ),
+    );
+  }
+
+  async function findJourneys(query: PassengerQuery, limit: number) {
     if (
       !validServiceDate(query.civilDate) ||
       !Number.isInteger(query.horizonMinutes) ||
       query.horizonMinutes < 1 ||
-      query.horizonMinutes > 240
+      query.horizonMinutes > 4320
     )
       throw new Error("Invalid PID preview search window");
-    const start = pragueInstant(query.civilDate, query.time, query.occurrence);
-    const end = start + query.horizonMinutes * 60;
+    const start =
+      query.startEpoch ??
+      pragueInstant(query.civilDate, query.time, query.occurrence);
+    const end = Math.min(
+      start + query.horizonMinutes * 60,
+      query.endEpoch ?? Infinity,
+    );
     if (!timeline.at(start) || !timeline.at(end))
       throw new Error(
         "No PID paired catalogs cover the complete civil query window",
@@ -266,20 +350,52 @@ export async function createPidPreviewRouter(
         : undefined;
     const sourceByTrip = new Map<ScheduledTrip, Context>();
     const timetable: ScheduledTrip[] = [];
-    for (const window of windows) {
+    const indexes = transfersOn(
+      pragueCivilTime(start).date,
+      pragueCivilTime(end).date,
+    );
+    const current = timeline.at(start)!;
+    const provider = current.provider;
+    // Keep the original cross-catalog resolver when a previous service day or
+    // any part of the window can refer to a different physical pole.
+    const limits = new Map<ScheduledTrip, Int32Array>();
+    const corridor =
+      provider.searchTable &&
+      provider.activeTrips &&
+      provider.indexedTrips &&
+      timeline.at(end) === current &&
+      windows.every((w) => timeline.on(w.serviceDate) === current)
+        ? narrowWindow(
+            provider.searchTable,
+            indexes.get(current.id)!,
+            windows,
+            (date) => provider.activeTrips!(date),
+            provider.resolveStop(query.from),
+            provider.resolveStop(query.to),
+            query.modes ?? query.legModes,
+            query.maxTransfers + 1,
+            query.boardingEndEpoch ?? end,
+            end,
+          )
+        : undefined;
+    if (corridor?.bound(start) === Infinity) return [];
+    for (const [day, window] of windows.entries()) {
       const context = timeline.on(window.serviceDate);
       if (!context)
         throw new Error(
           "No qualified PID pair covers overlapping service date " +
             window.serviceDate,
         );
-      const trips = await context.provider.getTripsInServiceWindow(
-        window.serviceDate,
-        window.start,
-        window.end,
-        query.modes ?? query.legModes,
-        { includeDriverCoordination: true, boardAt: directOrigin },
-      );
+      const trips = corridor
+        ? provider.indexedTrips!(window.serviceDate, [
+            ...corridor.trips[day].keys(),
+          ])
+        : await tripsFor(
+            context,
+            window,
+            query.modes ?? query.legModes,
+            directOrigin,
+          );
       for (const trip of trips) {
         const route = context.routes.get(trip.routeId);
         if (
@@ -290,13 +406,11 @@ export async function createPidPreviewRouter(
         const scheduled = { trip, route, anchor: window.anchor };
         sourceByTrip.set(scheduled, context);
         timetable.push(scheduled);
+        if (corridor)
+          limits.set(scheduled, corridor.trips[day].get(trip.externalId)!);
       }
     }
 
-    const indexes = transfersOn(
-      pragueCivilTime(start).date,
-      pragueCivilTime(end).date,
-    );
     const translate = (
       endpoint: TransferEndpoint,
       stop: PidVersionedStop,
@@ -425,7 +539,15 @@ export async function createPidPreviewRouter(
       }
       return prefixes[alight - 1] === prefixes[board];
     }
-    const prepared: PassengerSearchTimetable = { start, end, timetable };
+    const prepared: PassengerSearchTimetable = {
+      start,
+      end,
+      timetable,
+      limits: corridor ? limits : undefined,
+      finish: corridor?.finish,
+      bound: corridor?.bound,
+    };
+    const alternatives: PassengerJourney[] = [];
     const journey = searchPassengerTimetable(
       prepared,
       contexts[0].normalization,
@@ -437,9 +559,10 @@ export async function createPidPreviewRouter(
       refs,
       rideIsSupported,
       true,
+      limit > 1 ? { limit, alternatives } : undefined,
     );
-    if (!journey) return;
-    return {
+    if (!journey) return [];
+    return [journey, ...alternatives].map((journey) => ({
       ...journey,
       legs: journey.legs.map((leg) => {
         const timetable = timeline.on(leg.trip.serviceDate)!;
@@ -489,7 +612,14 @@ export async function createPidPreviewRouter(
             }),
         };
       }),
-    };
+    }));
   }
-  return { search };
+  return {
+    async search(query: PassengerQuery) {
+      return (await findJourneys(query, 1))[0];
+    },
+    searchBatch(query: PassengerQuery) {
+      return findJourneys(query, 5);
+    },
+  };
 }

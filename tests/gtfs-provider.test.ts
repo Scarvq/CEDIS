@@ -28,6 +28,7 @@ import {
   activatePidPassengerPair,
   getPidPassengerHealth,
   openPidPassengerPair,
+  openPidVersionSet,
   qualifyPidPair,
   rollbackPidPassengerPair,
 } from "../src/gtfs/pid/passenger-snapshots";
@@ -712,6 +713,20 @@ describe("qualified PID passenger snapshots", () => {
       status: "stale",
       canSearch: false,
     });
+    const startup = await openPidVersionSet(base, { searchStartup: true });
+    try {
+      expect(startup.startDate).toBe(dates[0]);
+      expect(startup.versions.map((v) => v.id)).toEqual([b]);
+      expect(startup.needsHistory(dates[0])).toBe(true);
+      expect(startup.needsHistory(dates[1])).toBe(true);
+      expect(startup.needsHistory("2026-04-04")).toBe(false);
+      const expanded = await startup.includeHistory();
+      expect(expanded.map((v) => v.id)).toEqual([a, b]);
+      expect(expanded[1].provider).toBe(startup.versions[0].provider);
+      expect((await startup.includeHistory())[0]).toBe(expanded[0]);
+    } finally {
+      startup.close();
+    }
     const old = await openPidPassengerPair(base, dates[0]);
     const current = await openPidPassengerPair(base, dates[1]);
     try {

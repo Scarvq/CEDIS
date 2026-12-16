@@ -252,8 +252,19 @@ html body .home--operational .live-options__body .live-field select {
   border: 0;
   border-radius: inherit;
 }
-.home-map-preview > .cedis-map-frame:not([data-map-status="ready"]) {
+.home-map-preview:has(.home-map-preview__schematic)
+  > .cedis-map-frame:not([data-map-status="ready"]) {
   visibility: hidden;
+}
+.home-map-preview > .cedis-map-frame[data-map-status="failure"],
+.home-map-preview .cedis-map-frame > .cedis-map-state {
+  min-height: 0;
+  height: 100%;
+}
+.home-map-preview .cedis-map-state {
+  padding: var(--space-2);
+  gap: var(--space-1);
+  font-size: var(--text-meta);
 }
 .home-map-preview [data-geography="forest"] {
   fill: light-dark(#ccdccc, #21342e);
@@ -722,7 +733,8 @@ html body .home--operational .search-panel .live-options > summary {
 }
 
 /* Home planner geometry and color treatment. */
-html body .page-content:has(.home--operational) {
+html body .page-content:has(.home--operational),
+html body .pid-beta-notice {
   width: min(calc(100% - 4rem), 82.5rem);
 }
 html body .home--operational .planner-title-row h1 {
@@ -870,11 +882,26 @@ html body .home--operational .search-panel .live-options > summary {
   border-bottom: 1px solid var(--color-search-line);
 }
 @media (width < 44rem) {
-  html body .page-content:has(.home--operational) {
+  html body .page-content:has(.home--operational),
+  html body .pid-beta-notice {
     width: calc(100% - 2rem);
   }
+  html body .page-content:has(.live-workspace[data-view="form"]) {
+    padding-block-start: var(--space-3);
+  }
+  .home--operational .live-workspace[data-view="form"] {
+    margin-block-start: var(--space-3);
+  }
   html body .home--operational .live-form .search-panel {
-    padding: 1rem;
+    padding: var(--space-3) var(--space-4);
+  }
+  html body .home--operational .live-form .stop-fields {
+    --stop-field-padding: var(--space-1);
+    padding-block: var(--space-2);
+    margin-block-end: var(--space-2);
+  }
+  .search-panel .journey-mode-picker {
+    margin-block: var(--space-3) var(--space-2);
   }
 }
 @media (min-width: 64rem) {
@@ -1192,9 +1219,21 @@ html body .home--operational .search-panel .live-options > summary {
   font-size: 1.125rem;
   font-weight: 750;
 }
-.connection-page .journey-story__stop > p {
+.connection-page .journey-story__stop > p:first-child {
   font-size: 1.0625rem;
   font-weight: 720;
+}
+.journey-story__stop > p.pid-platform {
+  margin-block-start: var(--space-1);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  color: var(--color-secondary);
+}
+.journey-story__stop .live-leg__label > .live-line {
+  flex-shrink: 0;
+}
+.journey-story__stop .live-leg__label > span:not(.live-line) {
+  overflow-wrap: anywhere;
 }
 .connection-page .journey-story__time span,
 .connection-page .live-leg__label > span:not(.live-line) {
@@ -1237,6 +1276,7 @@ html body .home--operational .search-panel .live-options > summary {
 }
 .connection-page .journey-story__transfer-times {
   color: var(--color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 .connection-page__summary .journey-times {
   font-variant-numeric: tabular-nums;

@@ -15,10 +15,26 @@ import { performance } from "node:perf_hooks";
 import type { ServiceDate } from "../../transport/model";
 import type { StopGroupId, NetworkRoute } from "../../transport/network";
 import type { GtfsManifest } from "../importer.ts";
-import { pidStopCatalogUrl, readPidStopCatalog } from "./catalog.ts";
+import {
+  pidStopCatalogUrl,
+  readPidStopCatalog,
+  parsePidStopCatalog,
+  verifiedCatalogBytes,
+  type PidStopCatalog,
+} from "./catalog.ts";
+import { PidStaticProvider } from "./PidStaticProvider.ts";
+import { timetableArtifact } from "./search-index.ts";
+import { startupArtifact } from "./startup-artifact.ts";
 import { assignPlaceIds, type PlaceIdentity } from "./place-identity.ts";
-import { PidPassengerProvider } from "./PidPassengerProvider.ts";
-import { pragueCivilTime } from "./service-time.ts";
+import {
+  PidPassengerProvider,
+  pidPassengerModes,
+} from "./PidPassengerProvider.ts";
+import {
+  pragueCivilTime,
+  pragueInstant,
+  serviceWindows,
+} from "./service-time.ts";
 import { readPidPathways } from "./walking.ts";
 
 interface QualifiedPair {
@@ -61,7 +77,9 @@ function directory(
 }
 
 async function json<T>(path: string) {
-  return JSON.parse(await readFile(path, "utf8")) as T;
+  return JSON.parse(
+    await readFile(/* turbopackIgnore: true */ path, "utf8"),
+  ) as T;
 }
 
 async function readPointer(root: string) {
@@ -80,12 +98,20 @@ async function readPointer(root: string) {
   }
 }
 
+// The immutable qualification record contains thousands of identity rows.
+// Revalidate the pointer, file revision, manifest and SQLite size on every lease.
+let recentPair: { key: string; pair: QualifiedPair } | undefined;
 async function readPair(root: string, id: string) {
-  const pair = await json<QualifiedPair>(
-    join(directory(root, "qualified", id), "pair.json"),
-  );
+  const path = join(directory(root, "qualified", id), "pair.json");
+  const info = await stat(/* turbopackIgnore: true */ path, { bigint: true });
+  const key = [path, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+  const pair =
+    recentPair?.key === key ? recentPair.pair : await json<QualifiedPair>(path);
   const db = await stat(
-    join(directory(root, "snapshots", id), "network.sqlite"),
+    /* turbopackIgnore: true */ join(
+      directory(root, "snapshots", id),
+      "network.sqlite",
+    ),
   );
   const manifest = await json<GtfsManifest>(
     join(directory(root, "snapshots", id), "manifest.json"),
@@ -100,15 +126,11 @@ async function readPair(root: string, id: string) {
   ) {
     throw new Error("PID passenger snapshot is incomplete or invalid");
   }
+  recentPair = { key, pair };
   return pair;
 }
 
-async function readQualifiedCatalog(root: string, pair: QualifiedPair) {
-  const path = directory(root, "qualified", pair.id);
-  const catalog = await readPidStopCatalog(
-    join(path, "stops.json"),
-    join(path, "source.json"),
-  );
+function qualifyCatalogIds(catalog: PidStopCatalog, pair: QualifiedPair) {
   if (catalog.source.sha256 !== pair.catalogHash)
     throw new Error("PID catalog evidence changed after qualification");
   const byPole = new Map(
@@ -271,6 +293,7 @@ export async function qualifyPidPair(
           ).length +
           [...oldRoutes.keys()].filter((id) => !routeIds.has(id)).length,
       };
+      await provider.prepareSearch(root, id);
       const pair: QualifiedPair = {
         id,
         gtfsHash: manifest.source.sha256,
@@ -299,6 +322,7 @@ export async function qualifyPidPair(
             JSON.stringify(identity.changes),
           ),
         ]);
+        await saveStops(root, pair, provider, identity.catalog);
         await rename(stage, directory(root, "qualified", id));
       } finally {
         await rm(stage, { recursive: true, force: true });
@@ -324,7 +348,14 @@ async function swap(root: string, requested?: string) {
     if (prior?.current === id)
       return { id, durationMs: performance.now() - started };
     const pair = await readPair(root, id);
-    await readQualifiedCatalog(root, pair);
+    const path = directory(root, "qualified", pair.id);
+    qualifyCatalogIds(
+      await readPidStopCatalog(
+        join(path, "stops.json"),
+        join(path, "source.json"),
+      ),
+      pair,
+    );
     if (requested && pair.basedOn !== prior?.current) {
       throw new Error(
         "PID candidate was compared against a different active snapshot",
@@ -359,7 +390,12 @@ export async function getPidPassengerHealth(
 ) {
   const updating = await Promise.any(
     [".passenger-update.lock", ".passenger-download.lock"].map((file) =>
-      stat(join(root, file)),
+      stat(
+        /* turbopackIgnore: true */ join(
+          /* turbopackIgnore: true */ root,
+          file,
+        ),
+      ),
     ),
   ).then(
     () => true,
@@ -414,20 +450,121 @@ export async function openPidPassengerPair(root: string, date: ServiceDate) {
   return openQualifiedPair(root, pair);
 }
 
-async function openQualifiedPair(root: string, pair: QualifiedPair) {
-  const catalog = await readQualifiedCatalog(root, pair);
-  const pathways = await json<Awaited<ReturnType<typeof readPidPathways>>>(
-    join(directory(root, "qualified", pair.id), "pathways.json"),
-  );
-  const provider = await PidPassengerProvider.open(
-    directory(root, "snapshots", pair.id),
-    catalog,
-    pair.maximumServiceSecond,
-  );
-  return { id: pair.id, coverage: pair.coverage, provider, catalog, pathways };
+type PreparedStops = {
+  catalog: PidStopCatalog;
+  normalization: ReturnType<PidPassengerProvider["getPassengerNormalization"]>;
+  rules: Awaited<ReturnType<PidPassengerProvider["getTransferRules"]>>;
+};
+
+function stopArtifact(root: string, pair: QualifiedPair) {
+  // Includes the qualified identity mapping, not just the raw catalog hash.
+  return startupArtifact<PreparedStops>(join(root, "search-index", "stops"), [
+    "passenger-stops-v1",
+    pidPassengerModes,
+    createHash("sha256").update(JSON.stringify(pair)).digest("hex"),
+  ]);
 }
 
-export async function openPidVersionSet(root: string) {
+async function saveStops(
+  root: string,
+  pair: QualifiedPair,
+  provider: PidPassengerProvider,
+  catalog: PidStopCatalog,
+) {
+  await stopArtifact(root, pair).write({
+    catalog,
+    normalization: provider.getPassengerNormalization(),
+    rules: await provider.getTransferRules(),
+  });
+}
+
+async function openQualifiedPair(
+  root: string,
+  pair: QualifiedPair,
+  indexed = false,
+) {
+  const path = directory(root, "qualified", pair.id);
+  const snapshot = directory(root, "snapshots", pair.id);
+  const artifact = stopArtifact(root, pair);
+  const [{ buf, source }, pathways, cached] = await Promise.all([
+    verifiedCatalogBytes(join(path, "stops.json"), join(path, "source.json")),
+    json<Awaited<ReturnType<typeof readPidPathways>>>(
+      join(path, "pathways.json"),
+    ),
+    indexed ? artifact.read() : undefined,
+  ]);
+  if (source.sha256 !== pair.catalogHash)
+    throw new Error("PID catalog evidence changed after qualification");
+  const catalog = cached
+    ? { ...cached.catalog, source }
+    : qualifyCatalogIds(
+        parsePidStopCatalog(JSON.parse(buf.toString("utf8")), source),
+        pair,
+      );
+  const provider = cached
+    ? PidPassengerProvider.restore(
+        snapshot,
+        catalog,
+        cached.normalization,
+        cached.rules,
+        pair.maximumServiceSecond,
+      )
+    : await PidPassengerProvider.open(
+        snapshot,
+        catalog,
+        pair.maximumServiceSecond,
+      );
+  try {
+    if (indexed) {
+      await provider.prepareSearch(root, pair.id);
+      if (!cached) await saveStops(root, pair, provider, catalog);
+    }
+    return {
+      id: pair.id,
+      coverage: pair.coverage,
+      provider,
+      catalog,
+      pathways,
+      artifactKey: artifact.key,
+    };
+  } catch (error) {
+    provider.close();
+    throw error;
+  }
+}
+
+// Older qualifications predate the maximum-service-time field. Derive the
+// exact bound once instead of guessing how long a night trip can run.
+async function previousMaximum(root: string, pair: QualifiedPair) {
+  if (pair.maximumServiceSecond !== undefined) return pair.maximumServiceSecond;
+  const artifact = startupArtifact<number>(
+    join(root, "search-index", "bounds"),
+    ["max-service-v1", pair.id, pair.gtfsHash, pair.databaseBytes],
+  );
+  const saved = await artifact.read();
+  if (saved !== undefined && Number.isSafeInteger(saved) && saved >= 0)
+    return saved;
+  const previous = new PidStaticProvider(directory(root, "snapshots", pair.id));
+  try {
+    const prepared = await timetableArtifact(
+      root,
+      pair.id,
+      previous.manifest,
+      pidPassengerModes,
+    ).read();
+    const maximum = prepared?.maximum ?? previous.getMaximumServiceSecond();
+    await artifact.write(maximum);
+    return maximum;
+  } finally {
+    previous.close();
+  }
+}
+
+export async function openPidVersionSet(
+  root: string,
+  options?: { searchStartup: true },
+) {
+  const indexed = !!options?.searchStartup;
   // Read the active pointer exactly once. An activation during the request affects only later requests.
   const pointer = await readPointer(root);
   if (!pointer)
@@ -442,10 +579,41 @@ export async function openPidVersionSet(root: string) {
       : undefined;
   const opened: Awaited<ReturnType<typeof openQualifiedPair>>[] = [];
   try {
-    for (const pair of older ? [older, active] : [active])
-      opened.push(await openQualifiedPair(root, pair));
+    if (older && !indexed) opened.push(await openQualifiedPair(root, older));
+    const current = await openQualifiedPair(root, active, indexed);
+    opened.push(current);
+    // Keep the earlier publication pinned by metadata. Only searches that could
+    // use its civil dates or extended-hour services need its full provider.
+    const maximum = Math.max(
+      indexed ? current.provider.getMaximumServiceSecond() : 0,
+      older && indexed ? await previousMaximum(root, older) : 0,
+    );
+    const previousIds = new Set(older?.placeIds);
     return {
-      versions: opened,
+      versions: [...opened],
+      startDate: older?.coverage.start ?? active.coverage.start,
+      needsHistory(date: string, endpoints: readonly StopGroupId[] = []) {
+        if (!older || !indexed) return false;
+        if (
+          date <= active.coverage.start ||
+          endpoints.some(
+            (id) =>
+              previousIds.has(id) && !current.provider.resolveStop(id).length,
+          )
+        )
+          return true;
+        // Reachability rounds the start down to the hour. Include a full
+        // hour of margin as well as previous service days on DST boundaries.
+        const start = pragueInstant(date, "00:00") - 3600;
+        return serviceWindows(start, start + 3600, maximum).some(
+          (w) => w.serviceDate < active.coverage.start,
+        );
+      },
+      async includeHistory() {
+        if (older && opened.length === 1)
+          opened.unshift(await openQualifiedPair(root, older, indexed));
+        return [...opened];
+      },
       close() {
         for (const row of opened) row.provider.close();
       },

@@ -27,6 +27,10 @@ export type JourneySearchResponse = JourneySearchSuccess | ApiFailure;
 export interface PlannerStop {
   readonly id: StopId;
   readonly name: string;
+  readonly locality?: string;
+  readonly canonicalName?: string;
+  readonly serviceCount?: number;
+  readonly modes?: readonly import("./networks").PlannerMode[];
 }
 
 export interface StopCatalog {

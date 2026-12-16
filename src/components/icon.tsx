@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { LogoMark } from "./logo-mark";
 
 const paths = {
+  ferry: <path d="M3 15h18l-3 4H6l-3-4Zm4 0V9h10v6M10 9V5h4v4M3 22h18" />,
+  funicular: <path d="m3 20 18-7M6 17V8l12-4v9M6 12l12-4m-6 2v5" />,
   metro: (
     <>
       <path d="M1.5 16V9a3 3 0 0 1 3-3H18a4.5 4.5 0 0 1 4.5 4.5V16H1.5Z" />

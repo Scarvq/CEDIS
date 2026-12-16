@@ -6,6 +6,8 @@ import type { MapTheme } from "./style";
 
 const archivePath =
   process.env.NEXT_PUBLIC_CEDIS_BASEMAP_PATH ?? "/basemap/cedis.pmtiles";
+const pidArchivePath =
+  process.env.NEXT_PUBLIC_CEDIS_PID_BASEMAP_PATH ?? "/basemap/pid.pmtiles";
 const language = "cs";
 const glyphPath = "/basemap/fonts/{fontstack}/{range}.pbf";
 
@@ -74,16 +76,20 @@ export function withBasemap(
   schematic: StyleSpecification,
   theme: MapTheme,
   origin: string,
+  pid = false,
 ): StyleSpecification {
-  const overlay = schematic.layers.findIndex(
-    (layer) => layer.id === "network-rail",
+  const overlay = schematic.layers.findIndex((layer) =>
+    layer.id.startsWith("network-"),
   );
   return {
     ...schematic,
     glyphs: origin + glyphPath,
     sources: {
       ...schematic.sources,
-      [basemapId]: { type: "vector", url: basemapUrl(origin) },
+      [basemapId]: {
+        type: "vector",
+        url: basemapUrl(origin, pid ? pidArchivePath : undefined),
+      },
     },
     layers: [
       ...schematic.layers.slice(0, overlay),
@@ -113,7 +119,17 @@ export function registerBasemapProtocol(addProtocol: RegisterProtocol) {
   return protocol;
 }
 
-export function resetBasemapArchive(protocol: Protocol, origin: string) {
+export function resetBasemapArchive(
+  protocol: Protocol,
+  origin: string,
+  pid = false,
+) {
   // PMTiles can keep a rejected header promise for the archive's lifetime.
-  protocol.add(new PMTiles(basemapUrl(origin).slice("pmtiles://".length)));
+  protocol.add(
+    new PMTiles(
+      basemapUrl(origin, pid ? pidArchivePath : undefined).slice(
+        "pmtiles://".length,
+      ),
+    ),
+  );
 }

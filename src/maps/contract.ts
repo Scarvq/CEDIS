@@ -1,3 +1,4 @@
+import type { PlannerMode } from "../journeys/networks";
 import type { TransportSourceInfo } from "../providers/types";
 import type { RouteId, StopId, TransportMode } from "../transport/model";
 
@@ -45,6 +46,31 @@ export interface MapNetwork {
   readonly omittedStops: number;
   readonly omittedRoutes: number;
 }
+
+export type PassengerStopFeature = Omit<StopFeature, "properties"> & {
+  properties: Omit<StopFeature["properties"], "modes" | "fictional"> & {
+    modes: readonly PlannerMode[];
+    fictional: false;
+  };
+};
+export type PassengerRouteFeature = Omit<RouteFeature, "properties"> & {
+  properties: Omit<
+    RouteFeature["properties"],
+    "mode" | "fictional" | "schematic"
+  > & { mode: PlannerMode; fictional: false; schematic: false };
+};
+export interface PassengerMapNetwork extends Omit<
+  MapNetwork,
+  "fictional" | "schematic" | "stops" | "routes"
+> {
+  readonly fictional: false;
+  readonly schematic: false;
+  readonly stops: FeatureCollection<PassengerStopFeature>;
+  readonly routes: FeatureCollection<PassengerRouteFeature>;
+  readonly bounds?: readonly [MapPosition, MapPosition];
+}
+export type DisplayMapNetwork = MapNetwork | PassengerMapNetwork;
+export type DisplayRouteFeature = RouteFeature | PassengerRouteFeature;
 
 export type MapResponse =
   | MapNetwork

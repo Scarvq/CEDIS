@@ -9,16 +9,20 @@ import type {
 import { basemapAttribution, basemapId } from "../maps/basemap-config";
 import { useEffect, useRef, useState } from "react";
 import { messages } from "../i18n";
-import { plannerModes } from "../journeys/contract";
 import type {
   FeatureCollection,
-  MapNetwork,
-  RouteFeature,
+  DisplayMapNetwork,
+  DisplayRouteFeature,
 } from "../maps/contract";
 import { settlements } from "../maps/demo-region/basemap";
 import { cartographyStyle } from "../maps/demo-region/style";
 import type { StopRole } from "../maps/journey";
-import { type MapTheme, mapPalettes, schematicStyle } from "../maps/style";
+import {
+  type MapTheme,
+  mapModes,
+  mapPalettes,
+  schematicStyle,
+} from "../maps/style";
 import { availableMapTargets } from "../maps/targets";
 import type { StopId } from "../transport/model";
 import { Icon } from "./icon";
@@ -27,12 +31,12 @@ const copy = messages.maps;
 
 export interface MapDrawing {
   readonly id?: string;
-  readonly lines: FeatureCollection<RouteFeature>;
+  readonly lines: FeatureCollection<DisplayRouteFeature>;
   readonly roles: ReadonlyMap<StopId, StopRole>;
 }
 
 interface MapCanvasProps {
-  readonly network: MapNetwork;
+  readonly network: DisplayMapNetwork;
   readonly drawing: MapDrawing;
   readonly selected: StopId | undefined;
   readonly onSelect?: (id: StopId, trigger: HTMLButtonElement) => void;
@@ -71,9 +75,9 @@ export function MapCanvas({
     "loading",
   );
   const [attempt, setAttempt] = useState(0);
-  const [basemap, setBasemap] = useState<"protomaps" | "schematic">(
-    "protomaps",
-  );
+  const [basemap, setBasemap] = useState<
+    "protomaps" | "schematic" | "unavailable"
+  >("protomaps");
 
   useEffect(() => {
     if (phase === "ready") controls.current?.layout();
@@ -98,7 +102,9 @@ export function MapCanvas({
     let disposed = false;
     let initialized = false;
     let restoreSchematic: (() => void) | undefined;
-    let renderedBasemap: typeof basemap = "schematic";
+    let renderedBasemap: typeof basemap = network.fictional
+      ? "schematic"
+      : "unavailable";
     let revision = 0;
     const markers: {
       id: StopId;
@@ -167,7 +173,12 @@ export function MapCanvas({
         const origin = window.location.origin;
         const protocol = cartography.registerBasemapProtocol(addProtocol);
         try {
-          style = cartography.withBasemap(schematic, initialTheme, origin);
+          style = cartography.withBasemap(
+            schematic,
+            initialTheme,
+            origin,
+            !network.fictional,
+          );
         } catch {
           // An invalid source configuration still allows the Demo Region map to render.
         }
@@ -182,6 +193,15 @@ export function MapCanvas({
           const stops = network.stops.features;
           const focused = stops.filter(({ id }) => view.roles.has(id));
           const bounds = new LngLatBounds();
+          if (!network.fictional && network.bounds) {
+            for (const point of network.bounds) bounds.extend(point);
+            return bounds;
+          }
+          if (!network.fictional) {
+            for (const feature of view.lines.features)
+              for (const point of feature.geometry.coordinates)
+                bounds.extend(point);
+          }
           if (focused.length || !view.lines.features.length) {
             for (const stop of focused.length ? focused : stops) {
               bounds.extend(stop.geometry.coordinates);
@@ -224,13 +244,17 @@ export function MapCanvas({
             .map(({ id }) => id);
           restoreSchematic = () => {
             restoreSchematic = undefined;
-            renderedBasemap = "schematic";
-            cartography.resetBasemapArchive(protocol, origin);
+            renderedBasemap = network.fictional ? "schematic" : "unavailable";
+            cartography.resetBasemapArchive(
+              protocol,
+              origin,
+              !network.fictional,
+            );
             for (const id of baseLayerIds) {
               if (renderer.getLayer(id)) renderer.removeLayer(id);
             }
             if (renderer.getSource(basemapId)) renderer.removeSource(basemapId);
-            setBasemap("schematic");
+            setBasemap(renderedBasemap);
           };
         }
         renderer.on("error", (event: MapErrorEvent & { sourceId?: string }) => {
@@ -272,7 +296,9 @@ export function MapCanvas({
               }
             }
           }
-          for (const layer of cartographyStyle(activeTheme)) {
+          for (const layer of network.fictional
+            ? cartographyStyle(activeTheme)
+            : []) {
             if (layer.type === "background")
               renderer.setPaintProperty(
                 layer.id,
@@ -302,7 +328,7 @@ export function MapCanvas({
             "line-color",
             palette.surface,
           );
-          for (const mode of plannerModes) {
+          for (const mode of mapModes(network.fictional)) {
             renderer.setPaintProperty(
               "network-" + mode,
               "line-color",
@@ -320,7 +346,7 @@ export function MapCanvas({
           attributeFilter: ["data-theme"],
         });
 
-        for (const place of settlements) {
+        for (const place of network.fictional ? settlements : []) {
           const element = document.createElement("span");
           element.className = "cedis-map-place";
           element.textContent = place.name;
@@ -339,7 +365,7 @@ export function MapCanvas({
             button.dataset.interchange = "true";
           if (stop.properties.modes.includes("rail"))
             button.dataset.rail = "true";
-          if (stop.properties.modes.length === plannerModes.length)
+          if (network.fictional && stop.properties.modes.length === 3)
             button.dataset.hub = "true";
           button.onfocus = () => reveal(stop.geometry.coordinates);
           const label = document.createElement("span");
@@ -508,7 +534,7 @@ export function MapCanvas({
         function show(view: MapDrawing) {
           const update = ++revision;
           renderer.getSource<GeoJSONSource>("journey")?.setData(view.lines);
-          for (const mode of plannerModes) {
+          for (const mode of mapModes(network.fictional)) {
             renderer.setPaintProperty(
               "network-" + mode,
               "line-opacity-transition",
@@ -628,7 +654,17 @@ export function MapCanvas({
           <p className="cedis-map-source">
             {basemap === "protomaps" ? (
               <>
-                <span>Fiktivní síť CEDIS</span>
+                {network.fictional ? (
+                  <span>Fiktivní síť CEDIS</span>
+                ) : (
+                  <a
+                    href={network.source.documentation}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Data PID / ROPID
+                  </a>
+                )}
                 {basemapAttribution.map(({ href, label }) => (
                   <span key={href}>
                     {" "}
@@ -641,7 +677,13 @@ export function MapCanvas({
               </>
             ) : (
               <>
-                <span>Fiktivní síť CEDIS · Schematický podklad</span>
+                {network.fictional ? (
+                  <span>Fiktivní síť CEDIS · Schematický podklad</span>
+                ) : (
+                  <span>
+                    Data PID / ROPID · Podklad OSM se nepodařilo načíst
+                  </span>
+                )}
                 {!preview && (
                   <button
                     type="button"

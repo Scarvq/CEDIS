@@ -14,19 +14,18 @@ import {
 import { requestSignal } from "../http/json";
 import { messages } from "../i18n";
 import {
+  isPidCatalog,
+  isPidSearchSuccess,
   isSearchSuccess,
   isStopCatalog,
-  readApiFailure,
+  readPlannerFailure,
 } from "../journeys/client-response";
 import {
   type ApiFailure,
-  type JourneySearchRequest,
   type SearchField,
-  type StopCatalog,
   maxPlannerTransfers,
   operatingEnd,
   operatingStart,
-  plannerModes,
   validServiceDate,
 } from "../journeys/contract";
 import {
@@ -35,8 +34,21 @@ import {
   parseDepartureTime,
   pragueDeparture,
 } from "../journeys/time";
-import type { JourneyConnection } from "../search/types";
-import type { StopId, TransportMode } from "../transport/model";
+import type {
+  PlannerCatalog,
+  PlannerConnection,
+  PlannerQuery,
+} from "../journeys/passenger-contract";
+import { queryNetwork } from "../journeys/passenger-contract";
+import {
+  isPidMode,
+  networkModes,
+  modeLabels,
+  pidUnavailable,
+  type PlannerMode,
+  type PlannerNetwork,
+} from "../journeys/networks";
+import type { ServiceDate, StopId, TransportMode } from "../transport/model";
 import {
   addRecentSearch,
   readRecentSearches,
@@ -45,6 +57,8 @@ import {
 } from "../journeys/recent";
 import { HomeOverview } from "./home-overview";
 import { Icon } from "./icon";
+import { useNetworkPreference } from "./network-preference";
+import { NetworkSelector } from "./network-selector";
 import { usePlannerHistory } from "./planner-history";
 import { ConnectionCard, ModeIcon, modeColor } from "./operational-journey";
 import { type StopSelection, StopCombobox } from "./stop-combobox";
@@ -54,17 +68,20 @@ import {
   readJourneyRoute,
 } from "../journeys/route-state";
 
+const pidModesForUi = (network: PlannerNetwork): readonly PlannerMode[] =>
+  network === "pid" ? ["rail", ...networkModes.pid] : networkModes.demo;
 const copy = messages.operational;
+class PidCatalogFailure extends Error {}
 type FieldErrors = Partial<Record<SearchField, string>>;
 type View = "form" | "results";
 type Outcome =
   | { kind: "idle" }
-  | { kind: "loading"; query: JourneySearchRequest }
-  | { kind: "error"; query: JourneySearchRequest; message: string }
+  | { kind: "loading"; query: PlannerQuery }
+  | { kind: "error"; query: PlannerQuery; message: string }
   | {
       kind: "success";
-      query: JourneySearchRequest;
-      connections: readonly JourneyConnection[];
+      query: PlannerQuery;
+      connections: readonly PlannerConnection[];
     };
 
 const fieldIds: Record<SearchField, string> = {
@@ -96,33 +113,201 @@ function parseDate(value: string) {
     : "";
 }
 
-export function JourneyPlanner({
-  mapPreview,
-}: {
+interface JourneyPlannerProps {
   mapPreview?: React.ReactNode;
-}) {
+  pidMapPreview?: React.ReactNode;
+  preference?: PlannerNetwork;
+  showSelector?: boolean;
+}
+
+export function JourneyPlanner({ preference, ...props }: JourneyPlannerProps) {
+  const savedNetwork = useNetworkPreference();
   const params = useSearchParams()?.toString() ?? "";
   const resultsQuery = useMemo(() => {
     const route = readJourneyRoute(new URLSearchParams(params));
     return route && !route.id ? route.query : undefined;
   }, [params]);
+  const network = resultsQuery
+    ? queryNetwork(resultsQuery)
+    : (preference ?? savedNetwork);
+  return (
+    <PlannerWorkspace
+      key={network}
+      {...props}
+      network={network}
+      params={params}
+      resultsQuery={resultsQuery}
+    />
+  );
+}
+
+function PlannerWorkspace({
+  mapPreview,
+  pidMapPreview,
+  showSelector,
+  network,
+  params,
+  resultsQuery,
+}: Omit<JourneyPlannerProps, "preference"> & {
+  network: PlannerNetwork;
+  params: string;
+  resultsQuery?: PlannerQuery;
+}) {
+  const pid = network === "pid";
+  const offeredModes: readonly PlannerMode[] = pidModesForUi(network);
+  const transferLimit = pid ? 3 : maxPlannerTransfers;
   const plannerHistory = usePlannerHistory();
   const [applied, setApplied] = useState<{
     params: string;
     previous?: string;
   }>();
-  const [catalog, setCatalog] = useState<StopCatalog>();
+  const [catalog, setCatalog] = useState<PlannerCatalog>();
   const [recent, setRecent] = useState<RecentSearch[]>([]);
-  const [catalogError, setCatalogError] = useState(false);
+  const [catalogError, setCatalogError] = useState<string>();
+  const [catalogDate, setCatalogDate] = useState(
+    () => resultsQuery?.serviceDate as ServiceDate | undefined,
+  );
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [origin, setOrigin] = useState<StopSelection>({ text: "" });
   const [destination, setDestination] = useState<StopSelection>({ text: "" });
   const [departure, setDeparture] = useState({ date: "", time: "" });
   const pointerInput = useRef(false);
   const [swapCount, setSwapCount] = useState(0);
-  const [modes, setModes] = useState<readonly TransportMode[]>(plannerModes);
-  const [maxTransfers, setMaxTransfers] = useState(maxPlannerTransfers);
-  const previousTransferLimit = useRef(maxPlannerTransfers);
+  const [modes, setModes] = useState<readonly PlannerMode[]>(
+    networkModes[network],
+  );
+  const [maxTransfers, setMaxTransfers] = useState(transferLimit);
+  const reachKey = JSON.stringify([
+    network,
+    origin.stop?.id,
+    maxTransfers,
+    parseDate(departure.date),
+    departure.time,
+    modes,
+    maxTransfers,
+  ]);
+  const [reachState, setReachState] = useState<{
+    key: string;
+    places?: ReadonlySet<string>;
+  }>();
+  useEffect(() => {
+    const date = parseDate(departure.date),
+      minute = parseDepartureTime(departure.time);
+    if (
+      !pid ||
+      !origin.stop ||
+      !validServiceDate(date) ||
+      !Number.isInteger(minute)
+    )
+      return;
+    const target = catalog?.stops.find((stop) => stop.id !== origin.stop?.id);
+    if (!target || !catalog) return;
+    const controller = new AbortController();
+    void fetch("/api/pid/reachability", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Cedis-Reachability": "compact",
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        network: "pid",
+        fromStopId: origin.stop.id,
+        toStopId: target.id,
+        serviceDate: date,
+        departureFromMinutes: minute,
+        allowedModes: modes.filter(isPidMode),
+        maxTransfers,
+      }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          if (!controller.signal.aborted) setReachState({ key: reachKey });
+          return;
+        }
+        const body = await response.json();
+        if (controller.signal.aborted) return;
+        const ids = body.excluded ?? body.places;
+        if (
+          !body.ok ||
+          !body.certain ||
+          !Array.isArray(ids) ||
+          !ids.every((id: unknown) => typeof id === "string")
+        ) {
+          setReachState({ key: reachKey });
+          return;
+        }
+        const places = new Set<string>(ids);
+        setReachState({
+          key: reachKey,
+          places: body.excluded
+            ? new Set(
+                catalog.stops
+                  .map((stop) => stop.id)
+                  .filter((id) => !places.has(id)),
+              )
+            : places,
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setReachState({ key: reachKey });
+      });
+    return () => controller.abort();
+  }, [
+    reachKey,
+    pid,
+    origin.stop,
+    catalog,
+    departure.date,
+    departure.time,
+    modes,
+    maxTransfers,
+  ]);
+  const [continuation, setContinuation] = useState<string>();
+  const [laterLoading, setLaterLoading] = useState(false);
+  const [laterError, setLaterError] = useState<string>();
+  async function later(keyboardTrigger?: HTMLButtonElement) {
+    if (laterLoading || !continuation || outcome.kind !== "success") return;
+    setLaterLoading(true);
+    setLaterError(undefined);
+    try {
+      const response = await fetch("/api/pid/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...outcome.query, continuation }),
+      });
+      const body = await response.json();
+      if (!response.ok || !isPidSearchSuccess(body)) throw new Error();
+      const connections = [
+        ...outcome.connections,
+        ...body.connections.filter(
+          (c) => !outcome.connections.some((old) => old.id === c.id),
+        ),
+      ];
+      setContinuation(body.continuation);
+      setOutcome({ ...outcome, connections });
+      if (
+        keyboardTrigger &&
+        document.activeElement === keyboardTrigger &&
+        connections.length > outcome.connections.length
+      ) {
+        setFocusTarget({
+          id: "planner-connection-" + outcome.connections.length,
+        });
+      }
+      if (catalog)
+        plannerHistory?.remember(journeyHref("/", outcome.query), {
+          catalog,
+          connections,
+          continuation: body.continuation,
+        });
+    } catch {
+      setLaterError("Pozdější spojení se nepodařilo načíst. Zkuste to znovu.");
+    } finally {
+      setLaterLoading(false);
+    }
+  }
+  const previousTransferLimit = useRef(transferLimit);
   const [maxResults, setMaxResults] = useState(5);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [activeView, setView] = useState<View>("form");
@@ -135,18 +320,46 @@ export function JourneyPlanner({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/journeys/stops", { signal: requestSignal(controller.signal) })
+    const path = pid
+      ? "/api/pid/stops" + (catalogDate ? "?date=" + catalogDate : "")
+      : "/api/journeys/stops";
+    // A cold PID snapshot can take longer than the ordinary request timeout.
+    // Keep the existing loading state until the server reports health or the user switches networks.
+    fetch(path, {
+      signal: pid ? controller.signal : requestSignal(controller.signal),
+    })
       .then(async (response) => {
         const body: unknown = await response.json();
-        if (!response.ok || !isStopCatalog(body)) throw new Error();
+        if (!response.ok || !(pid ? isPidCatalog(body) : isStopCatalog(body)))
+          throw new PidCatalogFailure(
+            readPlannerFailure(body, network)?.error.message ?? pidUnavailable,
+          );
         if (!controller.signal.aborted) {
-          setCatalog(body);
-          setRecent(readRecentSearches());
+          setCatalog(body as PlannerCatalog);
+          setCatalogError(undefined);
+          setRecent(readRecentSearches(network));
+          if (pid) {
+            const ids = new Set(
+              (body as PlannerCatalog).stops.map(({ id }) => id),
+            );
+            setOrigin((current) =>
+              current.stop && !ids.has(current.stop.id)
+                ? { text: current.text }
+                : current,
+            );
+            setDestination((current) =>
+              current.stop && !ids.has(current.stop.id)
+                ? { text: current.text }
+                : current,
+            );
+          }
+          const calendar = (body as PlannerCatalog).calendar;
           const instant = new Date();
           const now = pragueDeparture(instant);
           const minute = parseDepartureTime(now.time);
-          const fallback =
-            minute < operatingStart
+          const fallback = pid
+            ? now
+            : minute < operatingStart
               ? { ...now, time: formatServiceMinute(operatingStart) }
               : minute > operatingEnd
                 ? {
@@ -155,10 +368,10 @@ export function JourneyPlanner({
                   }
                 : now;
           const departureDate =
-            fallback.date > body.calendar.endDate
-              ? body.calendar.endDate
-              : fallback.date < body.calendar.startDate
-                ? body.calendar.startDate
+            fallback.date > calendar.endDate
+              ? calendar.endDate
+              : fallback.date < calendar.startDate
+                ? calendar.startDate
                 : fallback.date;
           setDeparture((current) => ({
             date: current.date || displayDate(departureDate),
@@ -166,15 +379,24 @@ export function JourneyPlanner({
           }));
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setCatalogError(true);
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setCatalog(undefined);
+          setCatalogError(
+            pid && error instanceof PidCatalogFailure
+              ? error.message
+              : pid
+                ? pidUnavailable
+                : copy.stopsError,
+          );
+        }
       });
     return () => {
       controller.abort();
       searchRequest.current?.abort();
       searchRequest.current = null;
     };
-  }, [catalogRetry]);
+  }, [catalogRetry, catalogDate, network, pid]);
 
   useEffect(() => {
     if (!focusTarget) return;
@@ -198,62 +420,10 @@ export function JourneyPlanner({
   const outcome: Outcome = restoring
     ? resultsQuery
       ? catalogError && !catalog
-        ? { kind: "error", query: resultsQuery, message: copy.stopsError }
+        ? { kind: "error", query: resultsQuery, message: catalogError }
         : { kind: "loading", query: resultsQuery }
       : { kind: "idle" }
     : activeOutcome;
-
-  const restoreLocation = useEffectEvent(() => {
-    if (!restoring) {
-      if (applied?.previous !== undefined && params === applied.params)
-        setApplied({ params });
-      return;
-    }
-    if (!resultsQuery) {
-      cancelSearch();
-      setApplied({ params });
-      setView("form");
-      setOutcome({ kind: "idle" });
-      return;
-    }
-
-    const snapshot = plannerHistory?.read(journeyHref("/", resultsQuery));
-    const available = catalog ?? snapshot?.catalog;
-    if (!available) return;
-
-    cancelSearch();
-    setApplied({ params });
-    if (!catalog) setCatalog(available);
-    applyQuery(resultsQuery, available);
-    if (snapshot) {
-      setView("results");
-      setOutcome({
-        kind: "success",
-        query: resultsQuery,
-        connections: snapshot.connections,
-      });
-      setFocusTarget({ id: "planner-results-heading" });
-    } else {
-      void run(resultsQuery, false);
-    }
-  });
-
-  // The URL is external state. Commit its saved Results rows before paint.
-  useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- History restoration must settle before paint.
-    restoreLocation();
-  }, [params, catalog, applied]);
-
-  useEffect(() => {
-    function discardPendingLocation() {
-      // A quick Back can cancel Next's update from our preceding pushState.
-      setApplied((current) =>
-        current?.previous === undefined ? current : { params: current.params },
-      );
-    }
-    window.addEventListener("popstate", discardPendingLocation);
-    return () => window.removeEventListener("popstate", discardPendingLocation);
-  }, []);
 
   function updateLocation(href: string, method: "pushState" | "replaceState") {
     const next = href.split("?")[1] ?? "";
@@ -372,21 +542,31 @@ export function JourneyPlanner({
 
   function chooseQuickTime(offset: number) {
     const time = pragueDeparture(new Date(), offset);
+    if (
+      pid &&
+      validServiceDate(time.date) &&
+      catalog &&
+      time.date <= catalog.calendar.endDate &&
+      time.date >= catalog.calendar.startDate &&
+      time.date !== parseDate(departure.date)
+    )
+      setCatalogDate(time.date);
     change("serviceDate", "departureFromMinutes");
     setDeparture({ ...time, date: displayDate(time.date) });
     const minute = parseDepartureTime(time.time);
-    if (minute < operatingStart || minute > operatingEnd)
+    if (!pid && (minute < operatingStart || minute > operatingEnd))
       setErrors((current) => ({
         ...current,
         departureFromMinutes: copy.errors.INVALID_DEPARTURE_TIME,
       }));
   }
 
-  async function run(query: JourneySearchRequest, userInitiated = true) {
+  async function run(query: PlannerQuery, userInitiated = true) {
     if (searchRequest.current) return;
     const request = new AbortController();
     searchRequest.current = request;
     setErrors({});
+    setLaterError(undefined);
     setOutcome({ kind: "loading", query });
     setView("results");
     setFocusTarget({ id: "planner-results-heading" });
@@ -408,32 +588,73 @@ export function JourneyPlanner({
     }
 
     try {
-      const response = await fetch("/api/journeys/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(query),
-        signal: requestSignal(request.signal),
-      });
+      const response = await fetch(
+        pid ? "/api/pid/search" : "/api/journeys/search",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(query),
+          signal: requestSignal(request.signal),
+        },
+      );
       const body: unknown = await response.json();
       if (searchRequest.current !== request) return;
-      if (response.ok && isSearchSuccess(body)) {
+      if (
+        response.ok &&
+        (pid ? isPidSearchSuccess(body) : isSearchSuccess(body))
+      ) {
+        const { connections } = body as {
+          connections: readonly PlannerConnection[];
+        };
+        setContinuation(
+          pid &&
+            typeof body === "object" &&
+            body !== null &&
+            "continuation" in body &&
+            typeof body.continuation === "string"
+            ? body.continuation
+            : undefined,
+        );
         const href = journeyHref("/", query);
         if (catalog) {
           plannerHistory?.remember(href, {
             catalog,
-            connections: body.connections,
+            connections,
+            continuation:
+              pid &&
+              typeof body === "object" &&
+              body !== null &&
+              "continuation" in body &&
+              typeof body.continuation === "string"
+                ? body.continuation
+                : undefined,
           });
         }
         if (userInitiated) {
-          const stored = readRecentSearches();
+          const stored = readRecentSearches(network);
           const next = addRecentSearch(stored.length ? stored : recent, query);
-          writeRecentSearches(next);
+          writeRecentSearches(next, network);
           setRecent(next);
           updateLocation(href, "pushState");
         }
-        setOutcome({ kind: "success", query, connections: body.connections });
+        if (
+          !connections.length &&
+          pid &&
+          typeof body === "object" &&
+          body &&
+          "reason" in body
+        ) {
+          setOutcome({
+            kind: "error",
+            query,
+            message:
+              body.reason === "unreachable-network"
+                ? "Z této zastávky se do zvoleného cíle podle dostupné sítě nelze dostat. Změňte čas odjezdu nebo cíl."
+                : "V následujících 3 dnech jsme mezi těmito zastávkami nenašli spojení.",
+          });
+        } else setOutcome({ kind: "success", query, connections });
       } else {
-        reject(response.ok ? undefined : readApiFailure(body));
+        reject(response.ok ? undefined : readPlannerFailure(body, network));
       }
     } catch {
       if (searchRequest.current === request) reject();
@@ -442,7 +663,7 @@ export function JourneyPlanner({
     }
   }
 
-  function applyQuery(query: JourneySearchRequest, available: StopCatalog) {
+  function applyQuery(query: PlannerQuery, available: PlannerCatalog) {
     const from = available.stops.find(({ id }) => id === query.fromStopId);
     const to = available.stops.find(({ id }) => id === query.toStopId);
     if (!from || !to) return;
@@ -452,15 +673,15 @@ export function JourneyPlanner({
       date: displayDate(query.serviceDate),
       time: formatServiceMinute(query.departureFromMinutes),
     });
-    setModes(query.allowedModes ?? plannerModes);
-    const transfers = query.maxTransfers ?? maxPlannerTransfers;
+    setModes(query.allowedModes ?? offeredModes);
+    const transfers = query.maxTransfers ?? transferLimit;
     setMaxTransfers(transfers);
-    previousTransferLimit.current = transfers || maxPlannerTransfers;
+    previousTransferLimit.current = transfers || transferLimit;
     setMaxResults(query.maxResults ?? 5);
     setErrors({});
   }
 
-  function reuse(query: JourneySearchRequest) {
+  function reuse(query: PlannerQuery) {
     if (!catalog) return;
     applyQuery(query, catalog);
     setFocusTarget({ id: fieldIds.fromStopId });
@@ -470,6 +691,12 @@ export function JourneyPlanner({
     event.preventDefault();
     if (!catalog) return;
     const next: FieldErrors = {};
+    if (pid && modes.length && modes.every((mode) => mode === "rail")) {
+      showFieldErrors({
+        allowedModes: "Vyhledávání vlaků zatím není připojeno.",
+      });
+      return;
+    }
     const from = origin.stop?.id;
     const to = destination.stop?.id;
     const minute = parseDepartureTime(departure.time);
@@ -486,8 +713,7 @@ export function JourneyPlanner({
       next.serviceDate = copy.errors.INVALID_SERVICE_DATE;
     if (
       !Number.isFinite(minute) ||
-      minute < operatingStart ||
-      minute > operatingEnd
+      (!pid && (minute < operatingStart || minute > operatingEnd))
     )
       next.departureFromMinutes = copy.errors.INVALID_DEPARTURE_TIME;
     if (!modes.length) next.allowedModes = copy.errors.INVALID_MODE;
@@ -496,23 +722,87 @@ export function JourneyPlanner({
       return;
     }
 
-    void run({
+    const base = {
       fromStopId: from,
       toStopId: to,
       serviceDate,
       departureFromMinutes: minute,
       maxTransfers,
-      maxResults,
-      allowedModes: modes,
-    });
+    };
+    void run(
+      pid
+        ? { ...base, network: "pid", allowedModes: modes.filter(isPidMode) }
+        : {
+            ...base,
+            maxResults,
+            allowedModes: modes.filter(
+              (mode): mode is TransportMode =>
+                mode === "rail" || mode === "bus" || mode === "tram",
+            ),
+          },
+    );
   }
+
+  const restoreLocation = useEffectEvent(() => {
+    if (!restoring) {
+      if (applied?.previous !== undefined && params === applied.params)
+        setApplied({ params });
+      return;
+    }
+    if (!resultsQuery) {
+      cancelSearch();
+      setApplied({ params });
+      setView("form");
+      setOutcome({ kind: "idle" });
+      return;
+    }
+
+    const snapshot = plannerHistory?.read(journeyHref("/", resultsQuery));
+    const available = catalog ?? snapshot?.catalog;
+    if (!available) return;
+
+    cancelSearch();
+    setApplied({ params });
+    if (!catalog) setCatalog(available);
+    applyQuery(resultsQuery, available);
+    if (snapshot) {
+      setView("results");
+      setContinuation(snapshot.continuation);
+      setLaterError(undefined);
+      setOutcome({
+        kind: "success",
+        query: resultsQuery,
+        connections: snapshot.connections,
+      });
+      setFocusTarget({ id: "planner-results-heading" });
+    } else {
+      void run(resultsQuery, false);
+    }
+  });
+
+  // The URL is external state. Commit its saved Results rows before paint.
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- History restoration must settle before paint.
+    restoreLocation();
+  }, [params, catalog, applied]);
+
+  useEffect(() => {
+    function discardPendingLocation() {
+      // A quick Back can cancel Next's update from our preceding pushState.
+      setApplied((current) =>
+        current?.previous === undefined ? current : { params: current.params },
+      );
+    }
+    window.addEventListener("popstate", discardPendingLocation);
+    return () => window.removeEventListener("popstate", discardPendingLocation);
+  }, []);
 
   const stops = catalog?.stops ?? [];
   const names = useMemo(
     () => new Map(catalog?.stops.map(({ id, name }) => [id, name])),
     [catalog],
   );
-  const stopName = (stop: StopId) => names.get(stop) ?? stop;
+  const stopName = (stop: StopId) => names.get(stop) ?? "Zastávka";
   const fieldError = (field: SearchField) =>
     errors[field] && (
       <p className="planner-field-error" id={fieldIds[field] + "-error"}>
@@ -522,12 +812,12 @@ export function JourneyPlanner({
   const errorId = (field: SearchField) =>
     errors[field] ? fieldIds[field] + "-error" : undefined;
   const optionSummary = [
-    maxTransfers === maxPlannerTransfers
+    maxTransfers === transferLimit
       ? ""
       : maxTransfers === 0
         ? copy.direct
         : `Nejvýše ${maxTransfers} ${maxTransfers === 1 ? copy.transfersOne : copy.transfersFew}`,
-    maxResults !== 5 ? `${maxResults} spojení` : "",
+    !pid && maxResults !== 5 ? `${maxResults} spojení` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -544,6 +834,7 @@ export function JourneyPlanner({
     <div
       className="live-workspace"
       data-view={view}
+      data-network={network}
       data-state={view === "form" ? "idle" : outcome.kind}
       onPointerDownCapture={() => {
         pointerInput.current = true;
@@ -560,6 +851,7 @@ export function JourneyPlanner({
           {copy.form}
         </h2>
         <form className="search-panel" noValidate onSubmit={submit}>
+          {showSelector && <NetworkSelector network={network} />}
           <div className="stop-fields">
             <div className="stop-fields__track" aria-hidden="true">
               <i />
@@ -581,6 +873,19 @@ export function JourneyPlanner({
               id={fieldIds.toStopId}
               label={copy.destination}
               value={destination}
+              excluded={origin.stop?.id}
+              reachable={
+                pid && reachState?.key === reachKey
+                  ? reachState.places
+                  : undefined
+              }
+              pending={
+                pid &&
+                !!origin.stop &&
+                validServiceDate(parseDate(departure.date)) &&
+                Number.isInteger(parseDepartureTime(departure.time)) &&
+                reachState?.key !== reachKey
+              }
               stops={stops}
               disabled={!catalog}
               error={errors.toStopId}
@@ -614,12 +919,12 @@ export function JourneyPlanner({
           </p>
           {catalogError ? (
             <div className="live-catalog-error">
-              <p role="alert">{copy.stopsError}</p>
+              <p role="alert">{catalogError}</p>
               <button
                 type="button"
                 className="live-link"
                 onClick={() => {
-                  setCatalogError(false);
+                  setCatalogError(undefined);
                   setCatalogRetry((current) => current + 1);
                 }}
               >
@@ -671,11 +976,20 @@ export function JourneyPlanner({
                       }}
                       onBlur={() => {
                         const date = parseDate(departure.date);
-                        if (validServiceDate(date))
-                          setDeparture((current) => ({
-                            ...current,
-                            date: displayDate(date),
-                          }));
+                        if (!validServiceDate(date)) return;
+                        if (
+                          pid &&
+                          catalog &&
+                          date >= catalog.calendar.startDate &&
+                          date <= catalog.calendar.endDate &&
+                          (catalogDate ?? pragueDeparture(new Date()).date) !==
+                            date
+                        )
+                          setCatalogDate(date);
+                        setDeparture((current) => ({
+                          ...current,
+                          date: displayDate(date),
+                        }));
                       }}
                     />
                     <details className="live-native-picker">
@@ -695,6 +1009,8 @@ export function JourneyPlanner({
                           onChange={({ currentTarget }) => {
                             const date = currentTarget.value;
                             change("serviceDate");
+                            if (pid && validServiceDate(date))
+                              setCatalogDate(date);
                             setDeparture({
                               ...departure,
                               date: displayDate(date),
@@ -753,8 +1069,14 @@ export function JourneyPlanner({
                               ? departure.time
                               : ""
                           }
-                          min={formatServiceMinute(operatingStart)}
-                          max={formatServiceMinute(operatingEnd)}
+                          min={
+                            pid
+                              ? undefined
+                              : formatServiceMinute(operatingStart)
+                          }
+                          max={
+                            pid ? undefined : formatServiceMinute(operatingEnd)
+                          }
                           onChange={({ currentTarget }) => {
                             const time = currentTarget.value;
                             change("departureFromMinutes");
@@ -769,7 +1091,7 @@ export function JourneyPlanner({
               </div>
               <p className="live-hint" id="planner-timezone">
                 <Icon name="clock" />
-                {copy.timeZone}
+                {pid ? "Čas v Praze" : copy.timeZone}
               </p>
               <div className="live-quick">
                 {[
@@ -794,7 +1116,7 @@ export function JourneyPlanner({
           >
             <legend>{copy.modes}</legend>
             <div className="journey-mode-picker__choices">
-              {plannerModes.map((mode) => (
+              {offeredModes.map((mode) => (
                 <label
                   key={mode}
                   className="journey-filter journey-filter--mode"
@@ -816,22 +1138,29 @@ export function JourneyPlanner({
                     }}
                   />
                   <ModeIcon mode={mode} />
-                  <span>{copy[mode]}</span>
+                  <span>{modeLabels[mode]}</span>
                 </label>
               ))}
-              <button
-                type="button"
-                className="journey-filter journey-filter--unavailable"
-                disabled
-                title="Metro není v demonstračním regionu dostupné"
-              >
-                <Icon name="metro" />
-                <span>
-                  Metro <small>Nedostupné</small>
-                </span>
-              </button>
+              {!pid && (
+                <button
+                  type="button"
+                  className="journey-filter journey-filter--unavailable"
+                  disabled
+                  title="Metro není v demonstračním regionu dostupné"
+                >
+                  <Icon name="metro" />
+                  <span>
+                    Metro <small>Nedostupné</small>
+                  </span>
+                </button>
+              )}
             </div>
             {fieldError("allowedModes")}
+            {pid && modes.includes("rail") && !errors.allowedModes && (
+              <p className="live-hint" role="status">
+                Vyhledávání vlaků zatím není připojeno.
+              </p>
+            )}
           </fieldset>
           <button
             className="primary-button primary-button--disabled live-submit"
@@ -889,32 +1218,34 @@ export function JourneyPlanner({
                           {limit === 0 ? copy.direct : limit}
                         </option>
                       ))}
-                      <option value={maxPlannerTransfers}>
-                        {copy.unlimited}
+                      <option value={transferLimit}>
+                        {pid ? "3" : copy.unlimited}
                       </option>
                     </select>
                     {fieldError("maxTransfers")}
                   </div>
-                  <div className="live-field">
-                    <label htmlFor={fieldIds.maxResults}>{copy.limit}</label>
-                    <select
-                      id={fieldIds.maxResults}
-                      value={maxResults}
-                      aria-describedby={errorId("maxResults")}
-                      aria-invalid={errors.maxResults ? true : undefined}
-                      onChange={({ currentTarget }) => {
-                        change("maxResults");
-                        setMaxResults(Number(currentTarget.value));
-                      }}
-                    >
-                      {[5, 10, 20].map((limit) => (
-                        <option key={limit} value={limit}>
-                          {limit}
-                        </option>
-                      ))}
-                    </select>
-                    {fieldError("maxResults")}
-                  </div>
+                  {!pid && (
+                    <div className="live-field">
+                      <label htmlFor={fieldIds.maxResults}>{copy.limit}</label>
+                      <select
+                        id={fieldIds.maxResults}
+                        value={maxResults}
+                        aria-describedby={errorId("maxResults")}
+                        aria-invalid={errors.maxResults ? true : undefined}
+                        onChange={({ currentTarget }) => {
+                          change("maxResults");
+                          setMaxResults(Number(currentTarget.value));
+                        }}
+                      >
+                        {[5, 10, 20].map((limit) => (
+                          <option key={limit} value={limit}>
+                            {limit}
+                          </option>
+                        ))}
+                      </select>
+                      {fieldError("maxResults")}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -927,7 +1258,8 @@ export function JourneyPlanner({
           catalog={catalog}
           recent={recent}
           onReuse={reuse}
-          mapPreview={mapPreview}
+          network={network}
+          mapPreview={pid ? pidMapPreview : mapPreview}
         />
       )}
 
@@ -948,6 +1280,7 @@ export function JourneyPlanner({
             <h2 id="planner-results-heading" tabIndex={-1}>
               {copy.summary}
             </h2>
+            {pid && <span className="network-beta">PID BETA</span>}
           </div>
           {outcome.kind !== "idle" && (
             <div className="live-results__query">
@@ -982,12 +1315,15 @@ export function JourneyPlanner({
           {outcome.kind === "error" && (
             <div className="surface live-state">
               <p role="alert">{outcome.message}</p>
+              <button type="button" className="live-link" onClick={showForm}>
+                Změnit čas nebo cíl
+              </button>
               <button
                 type="button"
                 className="live-link"
                 onClick={() => {
                   if (restoring && !catalog) {
-                    setCatalogError(false);
+                    setCatalogError(undefined);
                     setCatalogRetry((current) => current + 1);
                   } else {
                     void run(outcome.query, !resultsQuery);
@@ -1017,7 +1353,11 @@ export function JourneyPlanner({
                         <ConnectionCard
                           connection={connection}
                           id={"planner-connection-" + index}
-                          name={stopName}
+                          name={
+                            connection.fictional
+                              ? stopName
+                              : (id) => connection.stopNames[id] ?? "Zastávka"
+                          }
                           href={href}
                           onOpen={() => {
                             if (
@@ -1032,6 +1372,25 @@ export function JourneyPlanner({
                     );
                   })}
                 </ol>
+                {laterError && <p role="alert">{laterError}</p>}
+                {pid && continuation && (
+                  <button
+                    type="button"
+                    className="live-link live-later"
+                    aria-disabled={laterLoading}
+                    aria-busy={laterLoading}
+                    onClick={(event) =>
+                      void later(
+                        event.detail === 0 ? event.currentTarget : undefined,
+                      )
+                    }
+                  >
+                    <Icon name="down" />
+                    {laterLoading
+                      ? "Hledám pozdější spojení…"
+                      : "Pozdější spojení"}
+                  </button>
+                )}
               </>
             ) : (
               <div className="surface live-state">

@@ -1,3 +1,9 @@
+import { isPidMode, type PlannerNetwork } from "./networks";
+import { validPidPlace } from "./validate";
+import type {
+  PidSearchSuccess,
+  PidStopCatalogResponse,
+} from "./passenger-contract";
 import { isRecord } from "../http/json";
 import { messages } from "../i18n";
 import {
@@ -162,4 +168,138 @@ export function readApiFailure(value: unknown): ApiFailure | undefined {
     ? (value.error.field as SearchField)
     : undefined;
   return { ok: false, error: { code, message: errors[code], field } };
+}
+
+export function isPidCatalog(value: unknown): value is PidStopCatalogResponse {
+  return (
+    isRecord(value) &&
+    value.ok === true &&
+    value.fictional === false &&
+    (value.health === "ready" || value.health === "degraded") &&
+    isRecord(value.calendar) &&
+    validServiceDate(value.calendar.startDate) &&
+    validServiceDate(value.calendar.endDate) &&
+    value.calendar.startDate <= value.calendar.endDate &&
+    Array.isArray(value.stops) &&
+    value.stops.every(
+      (stop: unknown) =>
+        isRecord(stop) &&
+        validPidPlace(stop.id) &&
+        typeof stop.name === "string" &&
+        !!stop.name.trim() &&
+        typeof stop.locality === "string" &&
+        (stop.canonicalName === undefined ||
+          typeof stop.canonicalName === "string") &&
+        (stop.serviceCount === undefined ||
+          (typeof stop.serviceCount === "number" &&
+            Number.isFinite(stop.serviceCount) &&
+            stop.serviceCount >= 0)) &&
+        (stop.modes === undefined ||
+          (Array.isArray(stop.modes) && stop.modes.every(isPidMode))),
+    )
+  );
+}
+
+const pidStop = (value: unknown) =>
+  typeof value === "string" && value.startsWith("stop:pid:version:");
+const pidMinute = (value: unknown) =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  // A 72-hour horizon plus the starting civil day can span a spring DST jump.
+  value <= 4 * 24 * 60 + 60;
+
+export function isPidSearchSuccess(value: unknown): value is PidSearchSuccess {
+  return (
+    isRecord(value) &&
+    value.ok === true &&
+    value.fictional === false &&
+    isRecord(value.source) &&
+    value.source.kind === "real" &&
+    value.source.providerId === "pid" &&
+    Array.isArray(value.connections) &&
+    value.connections.length <= maxPlannerResults &&
+    value.connections.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        item.fictional === false &&
+        typeof item.id === "string" &&
+        item.id.startsWith("journey:pid-") &&
+        isRecord(item.source) &&
+        item.source.providerId === "pid" &&
+        item.source.kind === "real" &&
+        isRecord(item.provenance) &&
+        item.provenance.kind === "real" &&
+        item.provenance.sourceId === "source:pid" &&
+        isRecord(item.stopNames) &&
+        Object.values(item.stopNames).every(
+          (name) => typeof name === "string",
+        ) &&
+        pidStop(item.fromStopId) &&
+        pidStop(item.toStopId) &&
+        validServiceDate(item.serviceDate) &&
+        pidMinute(item.departure) &&
+        pidMinute(item.arrival) &&
+        pidMinute(item.durationMinutes) &&
+        Array.isArray(item.legs) &&
+        item.legs.length >= 1 &&
+        item.legs.length <= 4 &&
+        item.legs.every(
+          (leg: unknown) =>
+            isRecord(leg) &&
+            isPidMode(leg.mode) &&
+            typeof leg.lineCode === "string" &&
+            typeof leg.tripId === "string" &&
+            typeof leg.routeId === "string" &&
+            isRecord(leg.boarding) &&
+            pidStop(leg.boarding.stopId) &&
+            pidMinute(leg.boarding.departure) &&
+            isRecord(leg.alighting) &&
+            pidStop(leg.alighting.stopId) &&
+            pidMinute(leg.alighting.arrival) &&
+            Array.isArray(leg.intermediateStops) &&
+            leg.intermediateStops.every(
+              (call: unknown) =>
+                isRecord(call) &&
+                typeof call.id === "string" &&
+                pidStop(call.stopId) &&
+                (call.arrival === null || pidMinute(call.arrival)) &&
+                (call.departure === null || pidMinute(call.departure)),
+            ),
+        ) &&
+        Array.isArray(item.transfers) &&
+        item.transferCount === item.transfers.length &&
+        item.transfers.length === item.legs.length - 1 &&
+        item.transfers.every(
+          (transfer: unknown) =>
+            isRecord(transfer) &&
+            pidStop(transfer.stopId) &&
+            pidStop(transfer.boardingStopId) &&
+            pidMinute(transfer.arrival) &&
+            pidMinute(transfer.departure) &&
+            typeof transfer.fromTripId === "string" &&
+            typeof transfer.toTripId === "string" &&
+            pidMinute(transfer.waitMinutes) &&
+            pidMinute(transfer.minimumMinutes) &&
+            (transfer.walkingMinutes === undefined ||
+              pidMinute(transfer.walkingMinutes)),
+        ),
+    )
+  );
+}
+
+export function readPlannerFailure(value: unknown, network: PlannerNetwork) {
+  const failure = readApiFailure(value);
+  if (
+    network !== "pid" ||
+    !failure ||
+    !isRecord(value) ||
+    !isRecord(value.error) ||
+    typeof value.error.message !== "string"
+  )
+    return failure;
+  return {
+    ...failure,
+    error: { ...failure.error, message: value.error.message },
+  };
 }

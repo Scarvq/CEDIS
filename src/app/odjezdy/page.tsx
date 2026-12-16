@@ -1,70 +1,48 @@
 import type { Metadata } from "next";
-import { ProviderRegistry } from "../../providers/registry";
+import { selectedNetwork } from "../../journeys/network-server";
+import { PidDepartures } from "../../components/pid-departures";
+
+import { demoBoard } from "../../journeys/demo-trip";
+import { DepartureBoard } from "../../components/departure-board";
+import { boardClock } from "../../journeys/scheduled-trip";
 import {
   formatServiceDate,
-  formatServiceMinute,
-  parseDepartureTime,
   pragueDeparture,
+  parseDepartureTime,
 } from "../../journeys/time";
-import { ModeIcon, modeColor } from "../../components/operational-journey";
-
 export const metadata: Metadata = { title: "Odjezdy" };
 export const dynamic = "force-dynamic";
 export default async function DeparturesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stop?: string; date?: string; time?: string }>;
+  searchParams: Promise<{
+    network?: string;
+    stop?: string;
+    date?: string;
+    time?: string;
+  }>;
 }) {
   const query = await searchParams;
-  const provider = new ProviderRegistry().getProvider();
-  const [stops, routes] = await Promise.all([
-    provider.getStops(),
-    provider.getRoutes(),
-  ]);
-  const selected = stops.find((stop) => stop.id === query.stop) ?? stops[0];
+
+  const network =
+    query.network === "pid" || query.network === "demo"
+      ? query.network
+      : await selectedNetwork();
+  const clock = boardClock(query.date, query.time);
+  if (network === "pid")
+    return <PidDepartures stop={query.stop} clock={clock} />;
   const now = pragueDeparture(new Date());
-  const date =
-    query.date && /^\d{4}-\d{2}-\d{2}$/.test(query.date)
-      ? query.date
-      : now.date;
-  const time =
-    query.time && Number.isFinite(parseDepartureTime(query.time))
-      ? query.time
-      : now.time;
-  let trips: Awaited<ReturnType<typeof provider.getTrips>> = [];
-  let unavailable = false;
-  try {
-    trips = await provider.getTrips(date);
-  } catch {
-    unavailable = true;
-  }
-  const rows = trips
-    .flatMap((trip) => {
-      const call = trip.stopTimes.find((item) => item.stopId === selected.id);
-      const route = routes.find((item) => item.id === trip.routeId);
-      if (
-        !call ||
-        call.departure === null ||
-        call.departure < parseDepartureTime(time) ||
-        !route
-      )
-        return [];
-      const last = trip.stopTimes[trip.stopTimes.length - 1];
-      const destination = stops.find((item) => item.id === last?.stopId)?.name;
-      return destination
-        ? [
-            {
-              id: call.id,
-              time: call.departure,
-              line: route.lineCode,
-              mode: route.service.mode,
-              destination,
-            },
-          ]
-        : [];
-    })
-    .sort((a, b) => a.time - b.time || a.line.localeCompare(b.line, "cs"))
-    .slice(0, 30);
+  const { date, time } =
+    boardClock(
+      query.date ?? now.date,
+      Number.isFinite(parseDepartureTime(query.time ?? ""))
+        ? query.time
+        : now.time,
+    ) ?? boardClock(now.date, now.time)!;
+  const { stops, selected, unavailable, rows } = await demoBoard(query.stop, {
+    date,
+    time,
+  });
   return (
     <div className="departures-screen">
       <h1 id="hlavni-obsah" tabIndex={-1}>
@@ -74,6 +52,7 @@ export default async function DeparturesPage({
         Plánované odjezdy · fiktivní demonstrační data, bez živých informací.
       </p>
       <form className="departures-form" action="/odjezdy">
+        <input type="hidden" name="network" value="demo" />
         <label>
           Zastávka
           <select name="stop" defaultValue={selected.id}>
@@ -101,21 +80,10 @@ export default async function DeparturesPage({
         </p>
         {!unavailable &&
           (rows.length ? (
-            <ul className="departure-board">
-              {rows.map((row) => (
-                <li key={row.id}>
-                  <time>{formatServiceMinute(row.time)}</time>
-                  <span
-                    className="departure-line"
-                    data-mode={modeColor(row.mode)}
-                  >
-                    <ModeIcon mode={row.mode} />
-                    {row.line}
-                  </span>
-                  <strong>{row.destination}</strong>
-                </li>
-              ))}
-            </ul>
+            <DepartureBoard
+              rows={rows}
+              context={{ network: "demo", stop: selected.id, date, time }}
+            />
           ) : (
             <p>Pro zvolený čas nejsou další odjezdy.</p>
           ))}

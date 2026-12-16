@@ -178,7 +178,35 @@ export function createTransferIndex(
       return { kind: "same-pole", minimumSeconds: ordinaryTransferSeconds };
   }
 
-  return { destinations, match };
+  // Superset for pruning: retain even restricted transfers. Only match()
+  // can authorize an edge in a passenger journey.
+  function possibleTargets(stop: StopId) {
+    const result = new Set([
+      stop,
+      ...(network.aliases.get(stop) ?? []),
+      ...(walking?.get(stop)?.keys() ?? []),
+    ]);
+    for (const id of scopes(stop)) {
+      for (const rule of outbound.get(id) ?? []) {
+        if (!rule.toStopId) continue;
+        result.add(rule.toStopId);
+        for (const child of children.get(rule.toStopId) ?? [])
+          result.add(child);
+      }
+    }
+    return result;
+  }
+  function lowerBound(from: StopId, to: StopId) {
+    const walk = walking?.get(from)?.get(to);
+    if (walk) return walk.seconds;
+    // A timed exception can be shorter than the ordinary same-stop buffer.
+    if (linked.size || scopes(from).some((s) => outbound.has(s))) return 0;
+    return ordinaryTransferSeconds;
+  }
+  return { destinations, match, possibleTargets, lowerBound };
 }
 
-export type TransferIndex = ReturnType<typeof createTransferIndex>;
+export type TransferIndex = Pick<
+  ReturnType<typeof createTransferIndex>,
+  "destinations" | "match"
+>;

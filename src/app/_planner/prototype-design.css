@@ -47,7 +47,8 @@ html body .live-form .planner-stop input {
   font-weight: 600;
 }
 html body .live-form .planner-stop__popup {
-  width: min(24rem, calc(100vw - 5rem));
+  /* Use the field plus the swap column and its gap, within the inset. */
+  width: calc(100% + 2.75rem + 0.625rem);
 }
 html body .live-form .live-schedule {
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
@@ -74,8 +75,10 @@ html body .site-toolbar .dock button {
 }
 @media (width < 48rem) {
   html body .app-frame:has(.dock) .site-toolbar {
-    padding: 0.5rem var(--page-gutter)
-      calc(0.75rem + env(safe-area-inset-bottom));
+    width: 100%;
+    padding: var(--space-2) max(var(--page-gutter), env(safe-area-inset-right))
+      calc(var(--space-3) + env(safe-area-inset-bottom))
+      max(var(--page-gutter), env(safe-area-inset-left));
   }
   html body .app-frame:has(.dock) .site-toolbar .dock {
     width: 100%;
@@ -185,7 +188,8 @@ html body .site-toolbar .dock button {
   border-top: 1px solid var(--color-line);
 }
 
-.home-region p {
+.home-region__description,
+.home-region__count {
   max-width: 44ch;
   margin: 0;
   color: var(--color-muted);
@@ -260,6 +264,7 @@ html body .site-toolbar .dock button {
   display: grid;
   gap: 0.125rem;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .home-recent__copy > span {
@@ -317,7 +322,7 @@ html body .prototype-modes .live-mode {
   .stop-fields
   > .planner-stop:nth-child(3) {
   grid-column: 2;
-  padding: 0.45rem 0;
+  padding: var(--stop-field-padding, 0.45rem) 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -448,8 +453,15 @@ html body .live-card__endpoints {
   overflow-wrap: anywhere;
 }
 html body .live-card .journey-card__footer {
-  color: var(--color-muted);
-  font-size: 0.8125rem;
+  align-items: center;
+  color: var(--color-secondary);
+  font-size: var(--text-meta);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+html body .live-card .journey-card__header > span {
+  color: var(--color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 html body .live-card .journey-card__footer svg {
   width: 1rem;

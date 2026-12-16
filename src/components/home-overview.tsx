@@ -1,12 +1,17 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { messages } from "../i18n";
 import {
-  type JourneySearchRequest,
-  type StopCatalog,
-  plannerModes,
-} from "../journeys/contract";
+  networkNames,
+  networkModes,
+  modeLabels,
+  type PlannerNetwork,
+} from "../journeys/networks";
+import type {
+  PlannerQuery,
+  PlannerCatalog,
+} from "../journeys/passenger-contract";
 import type { RecentSearch } from "../journeys/recent";
+import { useNetworkPreference } from "./network-preference";
 import { Icon } from "./icon";
 import { ModeIcon, modeColor } from "./operational-journey";
 
@@ -21,17 +26,20 @@ const lastUsed = new Intl.DateTimeFormat("cs-CZ", {
 
 interface HomeOverviewProps {
   readonly mapPreview?: ReactNode;
-  readonly catalog?: StopCatalog;
+  readonly network?: PlannerNetwork;
+  readonly catalog?: PlannerCatalog;
   readonly recent: readonly RecentSearch[];
-  readonly onReuse: (query: JourneySearchRequest) => void;
+  readonly onReuse: (query: PlannerQuery) => void;
 }
 
 export function HomeOverview({
   catalog,
+  network = "demo",
   recent,
   onReuse,
   mapPreview,
 }: HomeOverviewProps) {
+  const preference = useNetworkPreference();
   const names = new Map(catalog?.stops.map(({ id, name }) => [id, name]));
   const usable = catalog
     ? recent.filter(
@@ -64,7 +72,7 @@ export function HomeOverview({
                     <span>
                       Hledáno {lastUsed.format(usedAt)} ·{" "}
                       {query.allowedModes
-                        ?.map((mode) => messages.operational[mode])
+                        ?.map((mode) => modeLabels[mode])
                         .join(", ")}
                     </span>
                   </span>
@@ -80,12 +88,14 @@ export function HomeOverview({
         )}
       </section>
       <section className="home-region" aria-labelledby="home-region-heading">
-        <h2 id="home-region-heading">Demonstrační region CEDIS</h2>
+        <h2 id="home-region-heading">{networkNames[network]}</h2>
         {mapPreview}
         <div className="home-region__footer">
           <div>
             <p className="home-region__description">
-              Fiktivní síť a ukázkové jízdní řády.
+              {network === "demo"
+                ? "Fiktivní síť a ukázkové jízdní řády."
+                : "Plánované jízdní řády PID"}
             </p>
             <div className="home-region__facts">
               {catalog && (
@@ -94,16 +104,20 @@ export function HomeOverview({
                 </p>
               )}
               <ul className="home-region__modes" aria-label="Druhy dopravy">
-                {plannerModes.map((mode) => (
+                {networkModes[network].map((mode) => (
                   <li key={mode} data-mode={modeColor(mode)}>
                     <ModeIcon mode={mode} />
-                    {messages.operational[mode]}
+                    {modeLabels[mode]}
                   </li>
                 ))}
               </ul>
             </div>
           </div>
-          <Link className="map-action" href="/mapa" prefetch={false}>
+          <Link
+            className="map-action"
+            href={network === preference ? "/mapa" : "/mapa?network=" + network}
+            prefetch={false}
+          >
             <Icon name="map" />
             Otevřít mapu regionu
           </Link>

@@ -40,7 +40,7 @@ export function apiFailure(
   });
 }
 
-async function readBody(request: Request): Promise<unknown> {
+export async function readBody(request: Request): Promise<unknown> {
   const mediaType = request.headers
     .get("content-type")
     ?.split(";", 1)[0]
